@@ -78,7 +78,7 @@ sealed class Visualizer : IDisposable
         var levels = _spectrum.Bands(_settings.Bars, _settings.SensitivityDb, _settings.Smoothing / 100f, dt);
 
         bool background = _settings.Background;
-        if (background || _settings.Glow > 0 || _settings.Punch > 0 || _settings.BassFlash > 0)
+        if (background || _settings.Glow > 0 || _settings.Punch > 0 || _settings.BassFlash != 0)
         {
             _spectrum.Profile(_profile, _settings.SensitivityDb);
             _pulse.Update(_spectrum, _profile, _settings.SensitivityDb, dt);
@@ -110,10 +110,11 @@ sealed class Visualizer : IDisposable
         if (_settings.Style == VisualStyle.Cinta) AdvanceTape(now, dt, delay);
 
         int opacity = _settings.Opacity;
-        float flash = MathF.Min(1, Math.Clamp(_settings.BassFlash, 0, 100) / 100f * _pulse.Flash * _spectrum.Weights.Low);
-        float glow = Bloom.Amount(_settings, _pulse) + Math.Clamp(_settings.Glow, 0, 100) / 100f * 1.5f * flash;
-        float punch = Math.Max(Math.Clamp(_settings.Punch, 0, 100) / 100f * Math.Clamp(_pulse.Strength * (0.75f + 0.5f * _pulse.Beat), 0, 1), 0.7f * flash);
-        opacity += (int)((100 - opacity) * flash);
+        float flash = Math.Clamp(Math.Clamp(_settings.BassFlash, -300, 300) / 100f * _pulse.Flash * _spectrum.Weights.Low, -1, 1);
+        float lift = MathF.Max(0, flash);
+        float glow = Bloom.Amount(_settings, _pulse) + Math.Clamp(_settings.Glow, 0, 100) / 100f * 1.5f * lift;
+        float punch = Math.Max(Math.Clamp(_settings.Punch, 0, 100) / 100f * Math.Clamp(_pulse.Strength * (0.75f + 0.5f * _pulse.Beat), 0, 1), 0.7f * lift);
+        opacity += (int)((100 - opacity) * lift);
         foreach (var overlay in _overlays)
         {
             var back = _backs.GetValueOrDefault(overlay.Taskbar);

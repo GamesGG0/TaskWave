@@ -28,7 +28,7 @@ sealed class Background : IDisposable
     (int Width, int Tile, int Alpha, bool Checker, int Level) _floor;
     (float Low, float Mid, float High) _emphasis = (1, 1, 1);
     float _drums = 1, _bassGain = 1, _keys = 1, _hats = 1, _static = 1, _bars = 1, _drumSense = 1, _bassSense = 1, _keySense = 1, _hatSense = 1;
-    float _flash, _kickLift, _bright = 1, _scale = 1, _reach, _power, _beat, _strength, _bass, _bassHold, _bassFlash, _sinceBurst;
+    float _dim, _flash, _kickLift, _bright = 1, _scale = 1, _reach, _power, _beat, _strength, _bass, _bassHold, _bassFlash, _sinceBurst;
     float _high, _highAverage, _treble, _lift = 1, _noise;
     bool _fromLeft = true;
     Bitmap? _frameMap;
@@ -94,8 +94,10 @@ sealed class Background : IDisposable
 
         StepGlow(pulse, profile, dt);
         _strength = Bloom.Sensitive(s, pulse.Strength);
-        _kickLift = Math.Clamp(s.BassFlash, 0, 100) / 100f;
-        _flash = MathF.Min(1, _kickLift * pulse.Flash * _emphasis.Low);
+        float amount = Math.Clamp(s.BassFlash, -300, 300) / 100f;
+        _kickLift = MathF.Max(0, amount);
+        _flash = MathF.Min(3, _kickLift * pulse.Flash * _emphasis.Low);
+        _dim = MathF.Min(1, MathF.Max(0, -amount) * pulse.Flash * _emphasis.Low);
     }
 
     void Layout(Settings s)
@@ -338,7 +340,7 @@ sealed class Background : IDisposable
     {
         if (area.Width <= 0 || area.Height <= 0 || _axis.Length != _columns) return;
         int top = s.BackgroundGlow ? Math.Clamp(spill, 0, area.Y) : 0;
-        _bright = Math.Clamp(s.BackgroundBrightness, 25, 200) / 100f;
+        _bright = Math.Clamp(s.BackgroundBrightness, 25, 200) / 100f * (1 - 0.85f * _dim);
         var full = Rectangle.FromLTRB(area.Left, area.Top - top, area.Right, area.Bottom);
         int w = full.Width, h = area.Height;
         if (_frameMap?.Size != full.Size)
@@ -412,7 +414,7 @@ sealed class Background : IDisposable
         foreach (var cell in cells)
         {
             if (cell.Heat < 0.02f) continue;
-            float k = cell.Heat * (cell.Source == Bass ? 0.5f + 0.5f * _lift : cell.Source == Drums ? MathF.Max(_lift, _kickLift) : _lift);
+            float k = cell.Heat * (cell.Source == Bass ? 0.5f + 0.5f * _lift : cell.Source == Drums ? MathF.Max(_lift, MathF.Min(1.5f, _kickLift)) : _lift);
             if (!IsLight(cell.Source)) blend.Add(_palette.Tone(cell.Source, x, y, cell.Heat), k);
             else
             {

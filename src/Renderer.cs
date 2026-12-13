@@ -9,7 +9,7 @@ static class Renderer
     {
         punch = Math.Clamp(punch, 0, 1);
         _brightness = Math.Clamp(s.Brightness, 25, 200) / 100f;
-        _flash = Math.Clamp(flash, 0, 1);
+        _flash = Math.Clamp(flash, -1, 1);
         float thick = punch * size.Height / 46f;
         using var brush = CreateBrush(size, s, time, punch);
         switch (s.Style)
@@ -32,6 +32,8 @@ static class Renderer
     static Color Brighten(Color c, float t)
     {
         c = Shade(c);
+        if (_flash < 0) c = Color.FromArgb((int)(c.A * (1 + 0.6f * _flash)), (int)(c.R * (1 + 0.85f * _flash)),
+            (int)(c.G * (1 + 0.85f * _flash)), (int)(c.B * (1 + 0.85f * _flash)));
         if (_flash > 0) c = Color.FromArgb(c.A + (int)((255 - c.A) * _flash), c.R + (int)((255 - c.R) * 0.5f * _flash),
             c.G + (int)((255 - c.G) * 0.5f * _flash), c.B + (int)((255 - c.B) * 0.5f * _flash));
         return t <= 0 ? c : Color.FromArgb(c.A + (int)((255 - c.A) * t),

@@ -89,7 +89,7 @@ sealed class SettingsForm : Form
         When(CustomStyle, Slider("Lows", 0, 200, s => s.CustomLow, v => _s.CustomLow = v, v => $"{v}%"));
         When(CustomStyle, Slider("Mids", 0, 200, s => s.CustomMid, v => _s.CustomMid = v, v => $"{v}%"));
         When(CustomStyle, Slider("Highs", 0, 200, s => s.CustomHigh, v => _s.CustomHigh = v, v => $"{v}%"));
-        Slider("Bass flash", 0, 100, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : $"{v}%");
+        Slider("Bass flash", -300, 300, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : v < 0 ? $"{v}% dark" : $"{v}%");
         Slider("Visual delay", 0, Visualizer.MaxDelayMs, s => s.DelayMs, v => _s.DelayMs = v, v => v == 0 ? "Off" : $"{v} ms");
 
         Column();
