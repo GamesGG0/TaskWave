@@ -62,6 +62,12 @@ sealed class Settings
     public bool BackgroundLines { get; set; } = true;
     public bool BackgroundMood { get; set; }
     public int BackgroundBrightness { get; set; } = 100;
+    public int DrumTiles { get; set; } = 100;
+    public int BassTiles { get; set; } = 100;
+    public int PianoTiles { get; set; } = 100;
+    public int HatTiles { get; set; } = 100;
+    public int StaticTiles { get; set; } = 100;
+    public int BarStrength { get; set; } = 100;
     public BackgroundColorMode BackgroundColors { get; set; }
     public Harmony BackgroundHarmony { get; set; } = Harmony.Analogous;
     public string BackgroundBaseColor { get; set; } = "#FF3B6B";

@@ -27,6 +27,7 @@ sealed class Background : IDisposable
     (int Columns, bool Mirror, int Position) _layout;
     (int Width, int Tile, int Alpha, bool Checker, int Level) _floor;
     (float Low, float Mid, float High) _emphasis = (1, 1, 1);
+    float _drums = 1, _bassGain = 1, _keys = 1, _hats = 1, _static = 1, _bars = 1;
     float _flash, _kickLift, _bright = 1, _scale = 1, _reach, _power, _beat, _strength, _bass, _bassHold, _bassFlash, _sinceBurst;
     float _high, _highAverage, _treble, _lift = 1, _noise;
     bool _fromLeft = true;
@@ -74,6 +75,9 @@ sealed class Background : IDisposable
             _slow[i].Heat *= slow;
         }
 
+        static float Gain(int v) => Math.Clamp(v, 0, 200) / 100f;
+        (_drums, _bassGain, _keys, _hats, _static, _bars) =
+            (Gain(s.DrumTiles), Gain(s.BassTiles), Gain(s.PianoTiles), Gain(s.HatTiles), Gain(s.StaticTiles), Gain(s.BarStrength));
         if (s.BackgroundTiles)
         {
             StepDrums(pulse, dt);
@@ -153,13 +157,13 @@ sealed class Background : IDisposable
                 for (int r = 0; r < _rows; r++)
                 {
                     float d = (MathF.Sqrt((c - cx) * (c - cx) + (r - cy) * (r - cy)) - radius) / width;
-                    float v = fade * MathF.Exp(-d * d);
+                    float v = _drums * fade * MathF.Exp(-d * d);
                     Light(_live, c, r, v, Drums);
                     Light(_fast, c, r, 0.25f * v, Drums);
                 }
         }
         float loud = Loud(pulse);
-        if (pulse.Snare > 0 && loud > 0) Scatter(_fast, 0.18f * pulse.Snare * loud * _emphasis.Mid, 0.8f + 0.2f * pulse.Snare, Drums);
+        if (pulse.Snare > 0 && loud > 0) Scatter(_fast, 0.18f * pulse.Snare * loud * _emphasis.Mid * MathF.Min(1, _drums), (0.8f + 0.2f * pulse.Snare) * _drums, Drums);
 
         for (int i = _ripples.Count - 1; i >= 0; i--)
         {
@@ -174,7 +178,7 @@ sealed class Background : IDisposable
         _bassHold = pulse.Kick > 0 ? 0.15f : _bassHold - dt;
         if (_bassHold <= 0) _bass += (pitch.Bass - _bass) * (1 - MathF.Exp(-dt / 0.04f));
         _bassFlash = MathF.Max(_bassFlash * MathF.Exp(-dt / 0.15f), pulse.Kick);
-        float level = pitch.BassLevel, light = (0.3f * level + 0.4f * _bassFlash) * _emphasis.Low;
+        float level = pitch.BassLevel, light = (0.3f * level + 0.4f * _bassFlash) * _emphasis.Low * _bassGain;
         for (int c = 0; c < _columns; c++)
         {
             float distance = MathF.Abs(_axis[c] - _bass) / _reach;
@@ -186,7 +190,7 @@ sealed class Background : IDisposable
             if (level < 0.02f || distance >= 1) continue;
             for (int r = 0; r < _rows; r++)
             {
-                float v = 0.45f * _emphasis.Low * (1 - distance) * Math.Clamp(level * _rows * 1.15f - r, 0, 1);
+                float v = 0.45f * _bassGain * _emphasis.Low * (1 - distance) * Math.Clamp(level * _rows * 1.15f - r, 0, 1);
                 Light(_live, c, r, v, Bass);
                 Light(_slow, c, r, 0.5f * v, Bass);
             }
@@ -200,7 +204,7 @@ sealed class Background : IDisposable
             int note = _noteFrom[c];
             for (int n = note + 1; n <= _noteTo[c]; n++)
                 if (pitch.Key[n] > pitch.Key[note]) note = n;
-            float level = pitch.Key[note], tilt = (0.7f + 0.6f * note / (Pitch.Keys - 1)) * _emphasis.Mid;
+            float level = pitch.Key[note], tilt = (0.7f + 0.6f * note / (Pitch.Keys - 1)) * _emphasis.Mid * _keys;
             bool struck = level - _keyLevel[c] > 0.2f;
             _keyLevel[c] = level;
             for (int r = 0; r < _rows; r++)
@@ -214,12 +218,12 @@ sealed class Background : IDisposable
     void StepStatic(Pulse pulse, float dt)
     {
         float loud = Loud(pulse);
-        if (pulse.Hat > 0 && loud > 0) Scatter(_fast, 0.12f * pulse.Hat * loud * _emphasis.High, 0.75f + 0.25f * pulse.Hat, Hats);
-        int count = (int)(_columns * _rows * 3f * dt * _noise * _noise + _random.NextSingle());
+        if (pulse.Hat > 0 && loud > 0) Scatter(_fast, 0.12f * pulse.Hat * loud * _emphasis.High * MathF.Min(1, _hats), (0.75f + 0.25f * pulse.Hat) * _hats, Hats);
+        int count = _static <= 0 ? 0 : (int)(_columns * _rows * 3f * dt * _noise * _noise * MathF.Min(1, _static) + _random.NextSingle());
         for (int n = 0; n < count; n++)
         {
             int source = _random.Next(2) == 0 ? Drums : Hats;
-            Light(_fast, _random.Next(_columns), _random.Next(_rows), (0.4f + 0.5f * _noise) * (0.7f + 0.3f * _random.NextSingle()), source);
+            Light(_fast, _random.Next(_columns), _random.Next(_rows), (0.4f + 0.5f * _noise) * (0.7f + 0.3f * _random.NextSingle()) * _static, source);
         }
     }
 
@@ -240,12 +244,12 @@ sealed class Background : IDisposable
     {
         _sinceBurst += dt;
         float burst = MathF.Max(pulse.Snare, pulse.Hat);
-        if (burst > 0 && _sinceBurst >= 0.05f)
+        if (burst > 0 && _bars > 0 && _sinceBurst >= 0.05f)
         {
             _sinceBurst = 0;
             bool mirror = Mirrored(s), outward = s.MirrorPosition >= 50, thin = pulse.Snare <= 0;
             float travel = mirror && outward ? _width / 2f : _width;
-            var streak = new Streak { Speed = travel / (0.22f - 0.1f * burst), Strength = burst * (thin ? _emphasis.High : _emphasis.Mid), Thin = thin };
+            var streak = new Streak { Speed = travel / (0.22f - 0.1f * burst), Strength = burst * _bars * (thin ? _emphasis.High : _emphasis.Mid), Thin = thin };
             if (!mirror)
             {
                 Launch(streak with { X = _fromLeft ? 0 : _width, Direction = _fromLeft ? 1 : -1 });

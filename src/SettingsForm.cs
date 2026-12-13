@@ -114,6 +114,15 @@ sealed class SettingsForm : Form
             Slider("Color rotation", 0, 100, s => s.BackgroundRotation, v => _s.BackgroundRotation = v, v => v == 0 ? "Off" : $"{v}%"));
         When(() => _s.Background && _s.BackgroundTiles,
             Slider("Tile size", 4, 48, s => s.TileSize, v => _s.TileSize = v, v => $"{v} px"));
+        bool Tiled() => _s.Background && _s.BackgroundTiles;
+        string Strength(int v) => v == 0 ? "Off" : $"{v}%";
+        When(Tiled, Slider("Drum tiles", 0, 200, s => s.DrumTiles, v => _s.DrumTiles = v, Strength));
+        When(Tiled, Slider("Bass tiles", 0, 200, s => s.BassTiles, v => _s.BassTiles = v, Strength));
+        When(Tiled, Slider("Piano tiles", 0, 200, s => s.PianoTiles, v => _s.PianoTiles = v, Strength));
+        When(Tiled, Slider("Hi-hat tiles", 0, 200, s => s.HatTiles, v => _s.HatTiles = v, Strength));
+        When(Tiled, Slider("Static", 0, 200, s => s.StaticTiles, v => _s.StaticTiles = v, Strength));
+        When(() => _s.Background && _s.BackgroundBars,
+            Slider("Running bars", 0, 200, s => s.BarStrength, v => _s.BarStrength = v, Strength));
         When(() => _s.Background,
             Slider("Brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
         When(() => _s.Background,
