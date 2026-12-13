@@ -12,7 +12,7 @@ static class Native
     public const int WS_EX_LAYERED = 0x00080000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
 
-    public static readonly IntPtr HWND_TOPMOST = -1;
+    public static readonly IntPtr HWND_TOPMOST = -1, HWND_MESSAGE = -3;
     public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
 
     [StructLayout(LayoutKind.Sequential)] public struct RECT
@@ -42,6 +42,7 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(
         IntPtr hwnd, IntPtr screenDc, ref POINT pos, ref SIZE size, IntPtr memDc, ref POINT src,
@@ -53,6 +54,13 @@ static class Native
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr obj);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER info, uint usage, out IntPtr bits, IntPtr section, uint offset);
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processId);
+
+    [DllImport("dwmapi.dll")] public static extern int DwmGetCompositionTimingInfo(IntPtr hwnd, byte[] info);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateWaitableTimerExW(IntPtr attributes, string? name, uint flags, uint access);
+    [DllImport("kernel32.dll")] public static extern bool SetWaitableTimer(IntPtr timer, ref long due, int period, IntPtr routine, IntPtr arg, bool resume);
+    [DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
 
     public static string ClassName(IntPtr hwnd)
     {
@@ -78,21 +86,19 @@ static class Native
     [StructLayout(LayoutKind.Sequential)] struct PowerThrottling { public uint Version, ControlMask, StateMask; }
     [DllImport("kernel32.dll")] static extern bool SetProcessInformation(IntPtr process, int infoClass, ref PowerThrottling info, int size);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
-    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
 
-    static bool? _priority;
+    static (bool Priority, bool Active)? _power;
 
-    public static void SetPriority(bool on)
+    public static void SetPriority(bool priority, bool active)
     {
-        if (_priority == on) return;
-        bool wasOn = _priority == true;
-        _priority = on;
-        var throttling = new PowerThrottling { Version = 1, ControlMask = 1 | 4, StateMask = on ? 0u : 1u };
+        if (_power == (priority, active)) return;
+        bool classChanged = _power?.Priority != priority;
+        _power = (priority, active);
+        var throttling = new PowerThrottling { Version = 1, ControlMask = 1 | 4, StateMask = priority || active ? 0u : 1u };
         SetProcessInformation(GetCurrentProcess(), 4, ref throttling, Marshal.SizeOf<PowerThrottling>());
-        System.Diagnostics.Process.GetCurrentProcess().PriorityClass =
-            on ? System.Diagnostics.ProcessPriorityClass.AboveNormal : System.Diagnostics.ProcessPriorityClass.Normal;
-        if (on) timeBeginPeriod(1); else if (wasOn) timeEndPeriod(1);
+        if (!classChanged) return;
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        process.PriorityClass = priority ? System.Diagnostics.ProcessPriorityClass.AboveNormal : System.Diagnostics.ProcessPriorityClass.Normal;
     }
 
     public static bool IsFullscreenOn(Screen screen)

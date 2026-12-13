@@ -4,13 +4,15 @@ sealed class SettingsForm : Form
 {
     readonly Settings _s;
     readonly Action _changed;
-    readonly TableLayoutPanel _table = new()
+    readonly TableLayoutPanel _layout = new()
     {
-        ColumnCount = 3, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(12),
+        ColumnCount = 2, RowCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 4, 6, 10),
     };
+    TableLayoutPanel _table = new();
     readonly List<Action> _reload = [];
     bool _loading;
     readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 600 };
+    readonly ToolTip _tips = new();
 
     readonly List<(Control[] Controls, Func<bool> Applies)> _conditional = [];
 
@@ -36,12 +38,12 @@ sealed class SettingsForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
         bool Style(params VisualStyle[] styles) => styles.Contains(_s.Style);
         bool ByLevel() => _s.Colors == ColorMode.PorNivel;
 
+        Column();
+        Header("Visualizer");
         Choice("Style", ["Bars", "Mountain", "Wave", "Waveform", "Scrolling waveform"],
             () => (int)_s.Style, v => _s.Style = (VisualStyle)v);
         Choice("Color mode", ["Horizontal gradient", "Vertical gradient", "Animated rainbow", "Solid", "By audio level"],
@@ -53,40 +55,86 @@ sealed class SettingsForm : Form
         When(ByLevel, LevelRow("Mid level", () => _s.MidColor, v => _s.MidColor = v, s => s.MidLevel, v => _s.MidLevel = v));
         When(ByLevel, LevelRow("High level", () => _s.HighColor, v => _s.HighColor = v, s => s.HighLevel, v => _s.HighLevel = v));
 
-        Slider("Sensitivity", -20, 40, s => s.SensitivityDb, v => _s.SensitivityDb = v, v => $"{v:+0;-0;0} dB");
         When(() => Style(VisualStyle.Barras, VisualStyle.Montaña),
             Slider("Smoothing", 0, 100, s => s.Smoothing, v => _s.Smoothing = v, v => $"{v}%"));
-
         var density = Slider("Bar count", 16, 256, s => s.Bars, v => _s.Bars = v, v => $"{v}");
         When(() => Style(VisualStyle.Barras, VisualStyle.Montaña, VisualStyle.Onda), density);
         _reload.Add(() => density[0].Text = _s.Style == VisualStyle.Barras ? "Bar count" : "Detail");
-
         When(() => Style(VisualStyle.Barras),
             Slider("Bar gap", 0, 12, s => s.Gap, v => _s.Gap = v, v => $"{v} px"));
         When(() => Style(VisualStyle.Waveform),
             Slider("Samples", 512, 16384, s => s.WaveSamples, v => _s.WaveSamples = v, v => $"{v}"));
         When(() => Style(VisualStyle.Cinta),
             Slider("History", 2, WaveHistory.MaxSeconds, s => s.HistorySeconds, v => _s.HistorySeconds = v, v => $"{v} s"));
-
-        Slider("Height", 8, 300, s => s.Height, v => _s.Height = v, v => $"{v} px");
-        Slider("Opacity", 10, 100, s => s.Opacity, v => _s.Opacity = v, v => $"{v}%");
-        Choice("Position", ["Behind the taskbar", "On top (translucent)"], () => (int)_s.Layer, v => _s.Layer = (LayerMode)v);
-        Choice("Frame rate", ["30 FPS", "60 FPS"], () => _s.Fps >= 60 ? 1 : 0, v => _s.Fps = v == 1 ? 60 : 30);
-
         When(() => Style(VisualStyle.Barras, VisualStyle.Montaña),
             Check("Mirror", () => _s.Mirror, v => _s.Mirror = v));
         When(() => Style(VisualStyle.Barras, VisualStyle.Montaña) && _s.Mirror,
             Slider("Bass position", 0, 100, s => s.MirrorPosition, v => _s.MirrorPosition = v,
                 v => v == 100 ? "Center" : v == 0 ? "Sides" : $"{v}%"));
+
+        Slider("Height", 8, 300, s => s.Height, v => _s.Height = v, v => $"{v} px");
+        Slider("Opacity", 10, 100, s => s.Opacity, v => _s.Opacity = v, v => $"{v}%");
+        Slider("Brightness", 25, 200, s => s.Brightness, v => _s.Brightness = v, v => $"{v}%");
+        Slider("Punch", 0, 100, s => s.Punch, v => _s.Punch = v, v => v == 0 ? "Off" : $"{v}%");
+        Slider("Glow", 0, 100, s => s.Glow, v => _s.Glow = v, v => v == 0 ? "Off" : $"{v}%");
+        bool Glowing() => _s.Glow > 0 || (_s.Background && _s.BackgroundGlow);
+        When(Glowing, Slider("Glow sensitivity", 0, 100, s => s.GlowSensitivity, v => _s.GlowSensitivity = v, v => $"{v}%"));
+        When(Glowing, Slider("Glow spill", 0, 200, s => s.GlowSpill, v => _s.GlowSpill = v, v => v == 0 ? "Off" : $"{v} px"));
+
+        Header("Sound");
+        Slider("Sensitivity", -20, 40, s => s.SensitivityDb, v => _s.SensitivityDb = v, v => $"{v:+0;-0;0} dB");
+        Choice("Music style", ["Balanced", "EDM", "Pop", "Rock", "Hip-hop", "Acoustic / classical", "Custom"],
+            () => (int)_s.MusicStyle, v => _s.MusicStyle = (MusicStyle)v);
+        bool CustomStyle() => _s.MusicStyle == MusicStyle.Custom;
+        When(CustomStyle, Slider("Lows", 0, 200, s => s.CustomLow, v => _s.CustomLow = v, v => $"{v}%"));
+        When(CustomStyle, Slider("Mids", 0, 200, s => s.CustomMid, v => _s.CustomMid = v, v => $"{v}%"));
+        When(CustomStyle, Slider("Highs", 0, 200, s => s.CustomHigh, v => _s.CustomHigh = v, v => $"{v}%"));
+        Slider("Bass flash", 0, 100, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : $"{v}%");
+        Slider("Visual delay", 0, Visualizer.MaxDelayMs, s => s.DelayMs, v => _s.DelayMs = v, v => v == 0 ? "Off" : $"{v} ms");
+
+        Column();
+        Header("Background");
+        Check("Animated background", () => _s.Background, v => _s.Background = v);
+        When(() => _s.Background, EffectRow());
+        When(() => _s.Background, Choice("Background colors", ["Match visualizer", "Custom", "Same as visualizer"],
+            () => _s.BackgroundColors switch { BackgroundColorMode.Custom => 1, BackgroundColorMode.Visualizer => 2, _ => 0 },
+            v => _s.BackgroundColors = v switch { 1 => BackgroundColorMode.Custom, 2 => BackgroundColorMode.Visualizer, _ => BackgroundColorMode.Colorful }));
+        bool Harmonized() => _s.Background && _s.BackgroundColors == BackgroundColorMode.Colorful;
+        bool Paletted() => _s.Background && _s.BackgroundColors != BackgroundColorMode.Visualizer;
+        When(Harmonized, Choice("Harmony", ["Monochromatic", "Analogous", "Complementary", "Split complementary", "Triadic", "Rectangle", "Square"],
+            () => (int)_s.BackgroundHarmony, v => _s.BackgroundHarmony = (Harmony)v));
+        var baseColor = Row("Base color", Swatch(() => _s.BackgroundBaseColor, v => _s.BackgroundBaseColor = v));
+        _tips.SetToolTip(baseColor[1], "Your visualizer color has no hue (white, gray or black), so the palette is built from this color");
+        When(() => Harmonized() && ColorWheel.Anchor(_s, 0) is null, baseColor);
+        When(Paletted, PaletteRow());
+        var mood = Row("Mood colors", CreateCheck("Scary or happy colors per song section", () => _s.BackgroundMood, v => _s.BackgroundMood = v));
+        _tips.SetToolTip(mood[1], "When a new section of the song starts, dark-sounding music turns the palette scary and bright-sounding music turns it happy");
+        When(Paletted, mood);
+        When(Paletted,
+            Slider("Color rotation", 0, 100, s => s.BackgroundRotation, v => _s.BackgroundRotation = v, v => v == 0 ? "Off" : $"{v}%"));
+        When(() => _s.Background && _s.BackgroundTiles,
+            Slider("Tile size", 4, 48, s => s.TileSize, v => _s.TileSize = v, v => $"{v} px"));
+        When(() => _s.Background,
+            Slider("Brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
+        When(() => _s.Background,
+            Slider("Opacity", 0, 100, s => s.BackgroundOpacity, v => _s.BackgroundOpacity = v, v => $"{v}%"));
+
+        Header("App");
+        Choice("Position", ["Behind the taskbar", "On top"], () => (int)_s.Layer, v => _s.Layer = (LayerMode)v);
+        Choice("Frame rate", ["30 FPS", "60 FPS"], () => _s.Fps >= 60 ? 1 : 0, v => _s.Fps = v == 1 ? 60 : 30);
         Choice("Tray icon", ["Colorful", "White", "Black"], () => (int)_s.TrayIcon, v => _s.TrayIcon = (TrayIconStyle)v);
         Check("Priority mode (never pause or hide)", () => _s.Priority, v => _s.Priority = v);
         Check("Show on all monitors", () => _s.AllMonitors, v => _s.AllMonitors = v);
         Check("Start with Windows", () => Settings.StartWithWindows, v => Settings.StartWithWindows = v);
 
-        Controls.Add(_table);
+        var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        scroller.Controls.Add(_layout);
+        Controls.Add(scroller);
+        _layout.SizeChanged += (_, _) => Fit();
         Reload();
+        Fit();
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _s.Save(); };
-        FormClosed += (_, _) => { _saveTimer.Dispose(); _s.Save(); };
+        FormClosed += (_, _) => { _saveTimer.Dispose(); _tips.Dispose(); _s.Save(); };
     }
 
     void Reload()
@@ -106,23 +154,51 @@ sealed class SettingsForm : Form
         _saveTimer.Start();
     }
 
+    void Fit()
+    {
+        int limit = Screen.FromControl(this).WorkingArea.Height - (Height - ClientSize.Height);
+        var size = _layout.Size;
+        bool scroll = size.Height > limit;
+        ClientSize = new Size(size.Width + (scroll ? SystemInformation.VerticalScrollBarWidth : 0), Math.Min(size.Height, limit));
+    }
+
     void When(Func<bool> applies, params Control[] controls) => _conditional.Add((controls, applies));
 
     void UpdateVisibility()
     {
-        _table.SuspendLayout();
+        _layout.SuspendLayout();
         foreach (var (controls, applies) in _conditional)
         {
             bool visible = applies();
             foreach (var control in controls) control.Visible = visible;
         }
-        _table.ResumeLayout();
+        _layout.ResumeLayout();
+    }
+
+    void Column()
+    {
+        _table = new TableLayoutPanel
+        {
+            ColumnCount = 3, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 0, 10, 0), Anchor = AnchorStyles.Top | AnchorStyles.Left,
+        };
+        _layout.Controls.Add(_table, _layout.Controls.Count, 0);
+    }
+
+    void Header(string text)
+    {
+        var label = new Label
+        {
+            Text = text, AutoSize = true, Font = new Font(Font.FontFamily, 11f, FontStyle.Bold),
+            Margin = new Padding(0, _table.RowCount == 0 ? 8 : 20, 0, 6),
+        };
+        _table.Controls.Add(label, 0, _table.RowCount++);
+        _table.SetColumnSpan(label, 3);
     }
 
     Control[] Row(string label, Control control, Control? extra = null)
     {
         int row = _table.RowCount++;
-        var title = new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left };
+        var title = new Label { Text = label.Trim(), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 12, 7) };
         _table.Controls.Add(title, 0, row);
         control.Anchor = AnchorStyles.Left;
         _table.Controls.Add(control, 1, row);
@@ -135,13 +211,13 @@ sealed class SettingsForm : Form
         return [title, control, extra];
     }
 
-    void Choice(string label, string[] items, Func<int> get, Action<int> set)
+    Control[] Choice(string label, string[] items, Func<int> get, Action<int> set)
     {
         var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
         box.Items.AddRange(items);
         box.SelectedIndexChanged += (_, _) => { if (!_loading) { set(box.SelectedIndex); Apply(); } };
         _reload.Add(() => box.SelectedIndex = get());
-        Row(label, box);
+        return Row(label, box);
     }
 
     TrackBar CreateBar(int min, int max, int width, Func<Settings, int> get, Action<int> set, Func<int, string> format, Label value)
@@ -174,14 +250,66 @@ sealed class SettingsForm : Form
         return Row(label, panel, value);
     }
 
-    CheckBox Check(string label, Func<bool> get, Action<bool> set)
+    CheckBox CreateCheck(string label, Func<bool> get, Action<bool> set)
     {
         var box = new CheckBox { Text = label, AutoSize = true };
         box.CheckedChanged += (_, _) => { if (!_loading) { set(box.Checked); Apply(); } };
         _reload.Add(() => box.Checked = get());
+        return box;
+    }
+
+    CheckBox Check(string label, Func<bool> get, Action<bool> set)
+    {
+        var box = CreateCheck(label, get, set);
+        box.Margin = new Padding(3, 6, 3, 6);
         _table.Controls.Add(box, 0, _table.RowCount++);
         _table.SetColumnSpan(box, 3);
         return box;
+    }
+
+    Control[] EffectRow()
+    {
+        var panel = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        panel.Controls.Add(CreateCheck("Tiles", () => _s.BackgroundTiles, v => _s.BackgroundTiles = v));
+        panel.Controls.Add(CreateCheck("Running bars", () => _s.BackgroundBars, v => _s.BackgroundBars = v));
+        panel.Controls.Add(CreateCheck("Glow", () => _s.BackgroundGlow, v => _s.BackgroundGlow = v));
+        panel.Controls.Add(CreateCheck("Dark lines", () => _s.BackgroundLines, v => _s.BackgroundLines = v));
+        return Row("Effects", panel);
+    }
+
+    Control[] PaletteRow()
+    {
+        var panel = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        (string Tip, Func<string> Get, Action<string> Set)[] parts =
+        [
+            ("Main (60%): piano and glow", () => _s.MainColor, v => _s.MainColor = v),
+            ("Second (30%): bass", () => _s.SecondColor, v => _s.SecondColor = v),
+            ("Accent (10%): drums, hi-hats and running bars", () => _s.AccentColor, v => _s.AccentColor = v),
+        ];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            int index = i;
+            var swatch = Swatch(() => _s.BackgroundColors == BackgroundColorMode.Custom ? part.Get() : Generated(index), v =>
+            {
+                if (_s.BackgroundColors != BackgroundColorMode.Custom)
+                {
+                    (_s.MainColor, _s.SecondColor, _s.AccentColor) = (Generated(ColorWheel.Main), Generated(ColorWheel.Second), Generated(ColorWheel.Accent));
+                    _s.BackgroundColors = BackgroundColorMode.Custom;
+                }
+                part.Set(v);
+            });
+            _tips.SetToolTip(swatch, part.Tip);
+            panel.Controls.Add(swatch);
+        }
+        return Row("Palette", panel);
+    }
+
+    string Generated(int index)
+    {
+        var palette = new Color[3];
+        ColorWheel.Palette(_s, 0, 0, palette);
+        return Settings.ToHex(palette[index]);
     }
 
     Control[] PresetRow()

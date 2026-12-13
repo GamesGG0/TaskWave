@@ -4,30 +4,39 @@ namespace TaskWave;
 
 sealed class Visualizer : IDisposable
 {
+    public const int MaxDelayMs = 500;
+
     readonly Settings _settings;
     readonly bool _demo;
     readonly AudioCapture _audio = new();
     readonly SpectrumAnalyzer _spectrum = new();
+    readonly Pulse _pulse = new();
+    readonly Pitch _pitch = new();
+    readonly Mood _mood = new();
+    (int Sensitivity, (float, float, float) Weights)? _tuning;
     readonly List<OverlayWindow> _overlays = [];
-    readonly System.Windows.Forms.Timer _timer = new();
+    readonly Dictionary<IntPtr, OverlayWindow> _backs = [];
+    readonly FramePacer _pacer;
     readonly Stopwatch _clock = Stopwatch.StartNew();
+    readonly float[] _profile = new float[Background.Bands];
     float[] _wave = [];
     readonly WaveHistory _history;
     double _scroll;
+    float _hue;
     long _demoSamples;
     double _lastFrame, _lastSync = -1, _quietSince;
     bool _asleep;
 
     public bool Paused { get; set; }
+    public bool Interactive { get; set; }
 
     public Visualizer(Settings settings, bool demo)
     {
         _settings = settings;
         _demo = demo;
         _history = demo ? new WaveHistory() : _audio.History;
-        _timer.Tick += (_, _) => Frame();
-        _timer.Interval = 15;
-        _timer.Start();
+        _pacer = new FramePacer(Frame);
+        _audio.Sound = () => { if (_pacer.Idle) _pacer.Wake(); };
     }
 
     public void Refresh()
@@ -35,9 +44,11 @@ sealed class Visualizer : IDisposable
         _lastSync = -1;
         _asleep = false;
         _quietSince = _clock.Elapsed.TotalSeconds;
+        _pacer.Idle = false;
+        _pacer.Wake();
     }
 
-    void Frame()
+    bool Frame()
     {
         double now = _clock.Elapsed.TotalSeconds;
         float dt = (float)Math.Min(now - _lastFrame, 0.1);
@@ -45,17 +56,43 @@ sealed class Visualizer : IDisposable
         bool sync = _lastSync < 0 || now - _lastSync > 0.2;
         if (sync) { _lastSync = now; SyncOverlays(); }
 
-        bool audible = _demo ? FillDemo(_spectrum.Samples, (float)now) : _audio.ReadLatest(_spectrum.Samples);
+        double delay = Math.Clamp(_settings.DelayMs, 0, MaxDelayMs) / 1000.0;
+        bool audible = true;
+        if (_demo) DemoSignal.Fill(_spectrum.Samples, now - delay);
+        else audible = _audio.Read(_spectrum.Samples, delay);
         if (audible && !Paused) { _quietSince = now; _asleep = false; }
 
         if (_settings.Priority) _asleep = false;
-        Native.SetPriority(_settings.Priority);
-        _timer.Interval = _asleep ? 100 : _settings.Fps >= 60 ? 15 : 31;
-        if (_asleep) return;
+        Native.SetPriority(_settings.Priority, !_asleep || Interactive);
+        _pacer.Fps = _settings.Fps >= 60 ? 60 : 30;
+        _pacer.Idle = _asleep;
+        if (_asleep) return false;
         _lastFrame = now;
 
         if (Paused) Array.Clear(_spectrum.Samples);
+        _spectrum.Analyze();
+        _spectrum.Weights = Emphasis.Of(_settings);
+        var tuning = (_settings.SensitivityDb, _spectrum.Weights);
+        bool retuned = _tuning is { } old && old != tuning;
+        _tuning = tuning;
         var levels = _spectrum.Bands(_settings.Bars, _settings.SensitivityDb, _settings.Smoothing / 100f, dt);
+
+        bool background = _settings.Background;
+        if (background || _settings.Glow > 0 || _settings.Punch > 0 || _settings.BassFlash > 0)
+        {
+            _spectrum.Profile(_profile, _settings.SensitivityDb);
+            _pulse.Update(_spectrum, _profile, _settings.SensitivityDb, dt);
+            if (retuned) _pulse.Reseed();
+        }
+        if (background)
+        {
+            if (Paused) Array.Clear(_pitch.Samples);
+            else if (_demo) DemoSignal.Fill(_pitch.Samples, now - delay);
+            else _audio.Read(_pitch.Samples, delay);
+            _pitch.Analyze(_settings.SensitivityDb, dt);
+            if (_settings.BackgroundMood) _mood.Update(_pitch, _profile, _pulse, dt);
+            _hue = (_hue + dt * ColorWheel.Speed(_settings) * (0.5f + _pulse.Strength)) % 360;
+        }
 
         var samples = _spectrum.Samples;
         if (_settings.Style == VisualStyle.Waveform)
@@ -63,23 +100,42 @@ sealed class Visualizer : IDisposable
             int length = Math.Clamp(_settings.WaveSamples, 512, 16384) + Renderer.TriggerMargin;
             if (_wave.Length != length) _wave = new float[length];
             if (Paused) Array.Clear(_wave);
-            else if (_demo) FillDemo(_wave, (float)now);
-            else _audio.ReadLatest(_wave);
+            else if (_demo) DemoSignal.Fill(_wave, now - delay);
+            else _audio.Read(_wave, delay);
             samples = _wave;
         }
 
-        if (_settings.Style == VisualStyle.Cinta) AdvanceTape(now, dt);
+        if (_settings.Style == VisualStyle.Cinta) AdvanceTape(now, dt, delay);
 
-        int opacity = _settings.Layer == LayerMode.Encima ? _settings.Opacity / 2 : _settings.Opacity;
+        int opacity = _settings.Opacity;
+        float flash = MathF.Min(1, Math.Clamp(_settings.BassFlash, 0, 100) / 100f * _pulse.Flash * _spectrum.Weights.Low);
+        float glow = Bloom.Amount(_settings, _pulse) + Math.Clamp(_settings.Glow, 0, 100) / 100f * 1.5f * flash;
+        float punch = Math.Max(Math.Clamp(_settings.Punch, 0, 100) / 100f * Math.Clamp(_pulse.Strength * (0.75f + 0.5f * _pulse.Beat), 0, 1), 0.7f * flash);
+        opacity += (int)((100 - opacity) * flash);
         foreach (var overlay in _overlays)
-            overlay.Render((g, size) => Renderer.Draw(g, size, _settings, levels, samples, _history, _scroll, (float)now),
-                opacity);
+        {
+            var back = _backs.GetValueOrDefault(overlay.Taskbar);
+            var behind = back ?? overlay;
+            behind.Background.Mood = _settings.BackgroundMood ? _mood : null;
+            if (retuned) behind.Background.Reseed();
+            if (background)
+                behind.Background.Step(behind.TaskbarArea.Size, behind.Scale, _settings, _pulse, _pitch, _profile, _hue, (float)now, dt);
+            if (background && back != null)
+                back.Render(g => back.Background.Draw(g, back.TaskbarArea, back.Spill, _settings), opacity);
+            overlay.Render(g =>
+            {
+                if (background && back == null) overlay.Background.Draw(g, overlay.TaskbarArea, overlay.Spill, _settings);
+                overlay.Bloom.Draw(g, overlay.VisualArea, overlay.Spill, glow,
+                    v => Renderer.Draw(v, overlay.VisualArea.Size, _settings, levels, samples, _history, _scroll, (float)now, punch, flash));
+            }, opacity);
+        }
 
         double linger = _settings.Style == VisualStyle.Cinta ? _settings.HistorySeconds + 1 : 2.5;
         if (now - _quietSince > linger) _asleep = true;
+        return true;
     }
 
-    void AdvanceTape(double now, float dt)
+    void AdvanceTape(double now, float dt, double delay)
     {
         long total;
         lock (_history)
@@ -89,18 +145,14 @@ sealed class Visualizer : IDisposable
                 long wanted = (long)(now * AudioCapture.SampleRate);
                 _demoSamples = Math.Max(_demoSamples, wanted - AudioCapture.SampleRate);
                 for (; _demoSamples < wanted; _demoSamples++)
-                {
-                    float t = (float)_demoSamples / AudioCapture.SampleRate;
-                    float beat = MathF.Exp(-6 * (t * 2 % 1));
-                    _history.Add((0.05f + 0.3f * beat) * MathF.Sin(2 * MathF.PI * 90 * t));
-                }
+                    _history.Add(DemoSignal.At((double)_demoSamples / AudioCapture.SampleRate));
                 _history.MarkRealData();
             }
             else _history.PadSilence();
             total = _history.Blocks;
         }
 
-        double target = total - 0.025 * WaveHistory.BlocksPerSecond;
+        double target = total - (0.025 + delay) * WaveHistory.BlocksPerSecond;
         _scroll += dt * WaveHistory.BlocksPerSecond;
         if (Math.Abs(target - _scroll) > 0.15 * WaveHistory.BlocksPerSecond) _scroll = target;
         else _scroll += (target - _scroll) * 0.05;
@@ -123,36 +175,36 @@ sealed class Visualizer : IDisposable
                 _asleep = false;
             }
 
+        bool split = _settings.Background && _settings.Layer == LayerMode.Encima;
+        foreach (var bar in _backs.Keys.ToList())
+            if (!split || !taskbars.Contains(bar))
+            {
+                _backs[bar].Dispose();
+                _backs.Remove(bar);
+            }
+
         foreach (var overlay in _overlays)
         {
-            var before = (overlay.Visible, overlay.Bounds);
-            overlay.Sync(_settings);
-            if (before != (overlay.Visible, overlay.Bounds)) { _asleep = false; _quietSince = _clock.Elapsed.TotalSeconds; }
+            overlay.Part = split ? OverlayPart.Front : OverlayPart.All;
+            if (split && !_backs.ContainsKey(overlay.Taskbar))
+                _backs[overlay.Taskbar] = new OverlayWindow(overlay.Taskbar) { Part = OverlayPart.Back };
+            Sync(overlay);
+            if (_backs.TryGetValue(overlay.Taskbar, out var back)) Sync(back);
         }
     }
 
-    static bool FillDemo(float[] s, float t)
+    void Sync(OverlayWindow overlay)
     {
-        var random = new Random(1);
-        for (int i = 0; i < s.Length; i++)
-        {
-            float x = t + (float)i / AudioCapture.SampleRate;
-            float v = 0;
-            for (int k = 0; k < 24; k++)
-            {
-                float hz = 50 * MathF.Pow(1.28f, k);
-                float amp = 0.07f * (0.5f + 0.5f * MathF.Sin(t * (1 + k * 0.17f) + k)) / MathF.Sqrt(1 + k * 0.4f);
-                v += amp * MathF.Sin(2 * MathF.PI * hz * x + random.NextSingle() * 6);
-            }
-            s[i] = v;
-        }
-        return true;
+        var before = (overlay.Visible, overlay.Bounds);
+        overlay.Sync(_settings);
+        if (before != (overlay.Visible, overlay.Bounds)) { _asleep = false; _quietSince = _clock.Elapsed.TotalSeconds; }
     }
 
     public void Dispose()
     {
-        _timer.Dispose();
+        _pacer.Dispose();
         foreach (var o in _overlays) o.Dispose();
+        foreach (var o in _backs.Values) o.Dispose();
         _audio.Dispose();
     }
 }

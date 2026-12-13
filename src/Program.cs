@@ -9,7 +9,12 @@ static class Program
     {
         using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, Id + "-show");
         using var mutex = new Mutex(true, Id, out bool first);
-        if (!first) { showSignal.Set(); return; }
+        if (!first)
+        {
+            Native.AllowSetForegroundWindow(-1);
+            showSignal.Set();
+            return;
+        }
 
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayApp(args.Contains("--demo"), showSignal));
@@ -51,9 +56,14 @@ sealed class TrayApp : ApplicationContext
         if (_form == null || _form.IsDisposed)
         {
             _form = new SettingsForm(_settings, () => { _visualizer.Refresh(); UpdateIcon(); });
+            _form.FormClosed += (_, _) => _visualizer.Interactive = false;
+            _visualizer.Interactive = true;
+            _visualizer.Refresh();
             _form.Show();
         }
         _form.WindowState = FormWindowState.Normal;
+        _form.TopMost = true;
+        _form.TopMost = false;
         _form.Activate();
     }
 

@@ -3,9 +3,18 @@ using System.Drawing.Imaging;
 
 namespace TaskWave;
 
+enum OverlayPart { All, Front, Back }
+
 sealed class OverlayWindow : NativeWindow, IDisposable
 {
     public IntPtr Taskbar { get; }
+    public Background Background { get; } = new();
+    public Bloom Bloom { get; } = new();
+    public Rectangle TaskbarArea { get; private set; }
+    public Rectangle VisualArea { get; private set; }
+    public int Spill { get; private set; }
+    public float Scale { get; private set; } = 1;
+    public OverlayPart Part { get; set; }
 
     Rectangle _bounds;
     IntPtr _memDc, _dib, _oldBitmap;
@@ -35,15 +44,24 @@ sealed class OverlayWindow : NativeWindow, IDisposable
             var bar = r.ToRectangle();
             var screen = Screen.FromHandle(Taskbar);
             var onScreen = Rectangle.Intersect(bar, screen.Bounds);
-            if (s.Priority && onScreen.Height <= 8)
+            bool hidden = onScreen.Height <= 8;
+            if (s.Priority && hidden)
                 onScreen = Rectangle.FromLTRB(screen.Bounds.Left, screen.Bounds.Bottom - 1, screen.Bounds.Right, screen.Bounds.Bottom);
 
-            if (s.Priority || (onScreen.Height > 8 && !Native.IsFullscreenOn(screen)))
+            if (s.Priority || (!hidden && !Native.IsFullscreenOn(screen)))
             {
-                float scale = Native.GetDpiForWindow(Taskbar) / 96f;
-                int h = Math.Clamp((int)(s.Height * scale), 8, screen.Bounds.Height);
-                var next = new Rectangle(onScreen.Left, onScreen.Bottom - h, onScreen.Width, h);
+                Scale = Native.GetDpiForWindow(Taskbar) / 96f;
+                int h = Math.Clamp((int)(s.Height * Scale), 8, screen.Bounds.Height);
+                var visual = new Rectangle(onScreen.Left, onScreen.Bottom - h, onScreen.Width, h);
+                var taskbar = hidden ? visual : onScreen;
+                bool background = s.Background && Part != OverlayPart.Front, visualizer = Part != OverlayPart.Back;
+                var next = background && visualizer ? Rectangle.Union(visual, taskbar) : background ? taskbar : visual;
+                int spill = (int)(Math.Clamp(s.GlowSpill, 0, 200) * Scale);
+                Spill = background && s.BackgroundGlow ? spill : visualizer && s.Glow > 0 ? Math.Min(spill, Bloom.Reach) : 0;
+                next = Rectangle.FromLTRB(next.Left, Math.Max(screen.Bounds.Top, next.Top - Spill), next.Right, next.Bottom);
                 if (next != _bounds) { _bounds = next; CreateSurface(); }
+                VisualArea = Relative(visual);
+                TaskbarArea = Relative(taskbar);
                 show = true;
             }
         }
@@ -56,11 +74,14 @@ sealed class OverlayWindow : NativeWindow, IDisposable
 
         if (show)
         {
-            var after = s.Layer == LayerMode.Detras ? Taskbar : Native.HWND_TOPMOST;
+            bool top = Part == OverlayPart.Front || (Part == OverlayPart.All && s.Layer == LayerMode.Encima);
+            var after = top ? Native.HWND_TOPMOST : Taskbar;
             Native.SetWindowPos(Handle, after, 0, 0, 0, 0,
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
     }
+
+    Rectangle Relative(Rectangle r) => r with { X = r.X - _bounds.X, Y = r.Y - _bounds.Y };
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool ShowWindow(IntPtr hwnd, int cmd);
@@ -80,14 +101,14 @@ sealed class OverlayWindow : NativeWindow, IDisposable
         _bitmap = new Bitmap(_bounds.Width, _bounds.Height, _bounds.Width * 4, PixelFormat.Format32bppPArgb, bits);
     }
 
-    public void Render(Action<Graphics, Size> draw, int opacityPercent)
+    public void Render(Action<Graphics> draw, int opacityPercent)
     {
         if (!_visible || _bitmap == null) return;
         using (var g = Graphics.FromImage(_bitmap))
         {
             g.Clear(Color.Transparent);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            draw(g, _bitmap.Size);
+            draw(g);
         }
 
         var pos = new Native.POINT { X = _bounds.X, Y = _bounds.Y };
@@ -113,6 +134,8 @@ sealed class OverlayWindow : NativeWindow, IDisposable
     public void Dispose()
     {
         FreeSurface();
+        Background.Dispose();
+        Bloom.Dispose();
         DestroyHandle();
     }
 }

@@ -5,20 +5,40 @@ namespace TaskWave;
 static class Renderer
 {
     public static void Draw(Graphics g, Size size, Settings s, float[] levels, float[] samples,
-        WaveHistory history, double historyEnd, float time)
+        WaveHistory history, double historyEnd, float time, float punch = 0, float flash = 0)
     {
-        using var brush = CreateBrush(size, s, time);
+        punch = Math.Clamp(punch, 0, 1);
+        _brightness = Math.Clamp(s.Brightness, 25, 200) / 100f;
+        _flash = Math.Clamp(flash, 0, 1);
+        float thick = punch * size.Height / 46f;
+        using var brush = CreateBrush(size, s, time, punch);
         switch (s.Style)
         {
-            case VisualStyle.Cinta: Tape(g, size, s, history, historyEnd, brush); break;
-            case VisualStyle.Barras: Bars(g, size, s, levels, brush); break;
-            case VisualStyle.Montaña: Mountain(g, size, s, levels, brush); break;
-            case VisualStyle.Onda: Wave(g, size, s, samples, brush); break;
-            case VisualStyle.Waveform: Waveform(g, size, s, samples, brush); break;
+            case VisualStyle.Cinta: Tape(g, size, s, history, historyEnd, brush, thick, punch); break;
+            case VisualStyle.Barras: Bars(g, size, s, levels, brush, punch); break;
+            case VisualStyle.Montaña: Mountain(g, size, s, levels, brush, thick); break;
+            case VisualStyle.Onda: Wave(g, size, s, samples, brush, thick); break;
+            case VisualStyle.Waveform: Waveform(g, size, s, samples, brush, thick); break;
         }
     }
 
-    static void Tape(Graphics g, Size size, Settings s, WaveHistory history, double end, Brush brush)
+    static float _brightness = 1, _flash;
+
+    static Color Shade(Color c) => _brightness == 1 ? c : _brightness < 1
+        ? Color.FromArgb(c.A, (int)(c.R * _brightness), (int)(c.G * _brightness), (int)(c.B * _brightness))
+        : Color.FromArgb(c.A, c.R + (int)((255 - c.R) * 0.6f * (_brightness - 1)), c.G + (int)((255 - c.G) * 0.6f * (_brightness - 1)),
+            c.B + (int)((255 - c.B) * 0.6f * (_brightness - 1)));
+
+    static Color Brighten(Color c, float t)
+    {
+        c = Shade(c);
+        if (_flash > 0) c = Color.FromArgb(c.A + (int)((255 - c.A) * _flash), c.R + (int)((255 - c.R) * 0.5f * _flash),
+            c.G + (int)((255 - c.G) * 0.5f * _flash), c.B + (int)((255 - c.B) * 0.5f * _flash));
+        return t <= 0 ? c : Color.FromArgb(c.A + (int)((255 - c.A) * t),
+            c.R + (int)((255 - c.R) * 0.4f * t), c.G + (int)((255 - c.G) * 0.4f * t), c.B + (int)((255 - c.B) * 0.4f * t));
+    }
+
+    static void Tape(Graphics g, Size size, Settings s, WaveHistory history, double end, Brush brush, float thick, float punch)
     {
         int width = size.Width;
         var min = new float[width];
@@ -32,22 +52,23 @@ static class Renderer
         var points = new PointF[width * 2];
         if (s.Colors == ColorMode.PorNivel)
         {
-            LevelColumns(g, size, s, min, max, gain, (int)Math.Ceiling(0.012 * width / seconds));
+            LevelColumns(g, size, s, min, max, gain, (int)Math.Ceiling(0.012 * width / seconds), thick, punch);
             return;
         }
         for (int x = 0; x < width; x++)
         {
             float hi = Math.Clamp(max[x] * gain, -1, 1);
             float lo = Math.Clamp(min[x] * gain, -1, 1);
-            float half = hi - lo > 0.004f ? 0.7f : 0;
+            float half = hi - lo > 0.004f ? 0.7f + 1.2f * thick : 0;
             points[x] = new PointF(x + 0.5f, mid - hi * amp - half);
             points[width * 2 - 1 - x] = new PointF(x + 0.5f, mid - lo * amp + half);
         }
         g.FillPolygon(brush, points, FillMode.Winding);
     }
 
-    static void LevelColumns(Graphics g, Size size, Settings s, float[] min, float[] max, float gain, int radius)
+    static void LevelColumns(Graphics g, Size size, Settings s, float[] min, float[] max, float gain, int radius, float thick, float punch)
     {
+        int grow = (int)MathF.Round(1.2f * thick);
         int width = min.Length;
 
         var peak = new float[width];
@@ -68,15 +89,15 @@ static class Renderer
             float sum = 0;
             int from = Math.Max(0, x - radius), to = Math.Min(width - 1, x + radius);
             for (int i = from; i <= to; i++) sum += peak[i];
-            brush.Color = LevelColor(c, Math.Min(1, sum / (to - from + 1) * gain));
+            brush.Color = Brighten(LevelColor(c, Math.Min(1, sum / (to - from + 1) * gain)), punch);
 
-            int top = (int)MathF.Round(mid - hi * amp);
-            int bottom = (int)MathF.Round(mid - lo * amp);
+            int top = (int)MathF.Round(mid - hi * amp) - grow;
+            int bottom = (int)MathF.Round(mid - lo * amp) + grow;
             g.FillRectangle(brush, x, top, 1, Math.Max(1, bottom - top));
         }
     }
 
-    readonly struct LevelPalette
+    internal readonly struct LevelPalette
     {
         public readonly float Low, Mid, High;
         public readonly Color C1, C2, C3;
@@ -92,7 +113,7 @@ static class Renderer
         }
     }
 
-    static Color LevelColor(in LevelPalette p, float level)
+    internal static Color LevelColor(in LevelPalette p, float level)
     {
         if (level <= p.Low) return p.C1;
         if (level < p.Mid) return Mix(p.C1, p.C2, (level - p.Low) / (p.Mid - p.Low));
@@ -100,17 +121,17 @@ static class Renderer
         return p.C3;
     }
 
-    static Color Mix(Color a, Color b, float t) => Color.FromArgb(
+    internal static Color Mix(Color a, Color b, float t) => Color.FromArgb(
         (int)(a.A + (b.A - a.A) * t), (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
 
-    static Brush LevelGradient(Size size, Settings s)
+    static Brush LevelGradient(Size size, Settings s, float punch)
     {
         var c = new LevelPalette(s);
         bool centered = s.Style is VisualStyle.Onda or VisualStyle.Waveform;
-        var stops = new List<(float Position, Color Color)> { (0, LevelColor(c, 1)) };
+        var stops = new List<(float Position, Color Color)> { (0, Brighten(LevelColor(c, 1), punch)) };
         foreach (var level in new[] { c.High, c.Mid, c.Low })
-            stops.Add(((1 - level) * (centered ? 0.5f : 1), LevelColor(c, level)));
-        stops.Add((centered ? 0.5f : 1, LevelColor(c, 0)));
+            stops.Add(((1 - level) * (centered ? 0.5f : 1), Brighten(LevelColor(c, level), punch)));
+        stops.Add((centered ? 0.5f : 1, Brighten(LevelColor(c, 0), punch)));
         if (centered)
             for (int i = stops.Count - 2; i >= 0; i--)
                 stops.Add((1 - stops[i].Position, stops[i].Color));
@@ -129,7 +150,7 @@ static class Renderer
 
     public const int TriggerMargin = 2048;
 
-    static void Waveform(Graphics g, Size size, Settings s, float[] samples, Brush brush)
+    static void Waveform(Graphics g, Size size, Settings s, float[] samples, Brush brush, float thick)
     {
         int span = samples.Length - TriggerMargin;
         int start = TriggerMargin;
@@ -145,7 +166,7 @@ static class Renderer
             silent = MathF.Abs(samples[i] * gain) <= 0.002f;
         if (silent) return;
 
-        const float Half = 0.8f;
+        float half = 0.8f + 2.4f * thick;
         int width = size.Width;
         var points = new PointF[width * 2];
         float At(double pos)
@@ -166,27 +187,28 @@ static class Renderer
                 min = MathF.Min(min, samples[i]);
                 max = MathF.Max(max, samples[i]);
             }
-            points[x] = new PointF(x + 0.5f, Y(max) - Half);
-            points[width * 2 - 1 - x] = new PointF(x + 0.5f, Y(min) + Half);
+            points[x] = new PointF(x + 0.5f, Y(max) - half);
+            points[width * 2 - 1 - x] = new PointF(x + 0.5f, Y(min) + half);
         }
         g.FillPolygon(brush, points, FillMode.Winding);
     }
 
-    static float LevelAt(float[] levels, int i, int count, Settings s)
+    internal static float FrequencyAt(float x, Settings s)
     {
-        if (!s.Mirror) return levels[i];
-        float x = (float)i / (count - 1);
+        if (!s.Mirror) return x;
         float spread = (1 - Math.Clamp(s.MirrorPosition, 0, 100) / 100f) * 0.5f;
         float nearest = Math.Abs(Math.Abs(x - 0.5f) - spread);
         float farthest = Math.Max(0.5f - spread, spread);
-        float distance = farthest > 0 ? Math.Min(1, nearest / farthest) : 0;
-        return levels[(int)(distance * (levels.Length - 1))];
+        return farthest > 0 ? Math.Min(1, nearest / farthest) : 0;
     }
 
-    static void Bars(Graphics g, Size size, Settings s, float[] levels, Brush brush)
+    static float LevelAt(float[] levels, int i, int count, Settings s) =>
+        s.Mirror ? levels[(int)(FrequencyAt((float)i / (count - 1), s) * (levels.Length - 1))] : levels[i];
+
+    static void Bars(Graphics g, Size size, Settings s, float[] levels, Brush brush, float punch)
     {
         float step = (float)size.Width / levels.Length;
-        float width = Math.Max(1, step - s.Gap);
+        float width = Math.Max(1, step - s.Gap * (1 - 0.75f * punch));
         g.SmoothingMode = SmoothingMode.None;
         for (int i = 0; i < levels.Length; i++)
         {
@@ -195,7 +217,7 @@ static class Renderer
         }
     }
 
-    static void Mountain(Graphics g, Size size, Settings s, float[] levels, Brush brush)
+    static void Mountain(Graphics g, Size size, Settings s, float[] levels, Brush brush, float thick)
     {
         int n = levels.Length;
         var points = new PointF[n];
@@ -208,9 +230,12 @@ static class Renderer
         path.AddLine(size.Width, size.Height, 0, size.Height);
         path.CloseFigure();
         g.FillPath(brush, path);
+        if (thick < 0.05f) return;
+        using var pen = new Pen(brush, 2.5f * thick) { LineJoin = LineJoin.Round };
+        g.DrawCurve(pen, points, 0.4f);
     }
 
-    static void Wave(Graphics g, Size size, Settings s, float[] samples, Brush brush)
+    static void Wave(Graphics g, Size size, Settings s, float[] samples, Brush brush, float thick)
     {
         const int Span = 1024;
         int start = samples.Length - Span;
@@ -229,15 +254,15 @@ static class Renderer
         }
         if (silent) return;
 
-        using var pen = new Pen(brush, 2f) { LineJoin = LineJoin.Round };
+        using var pen = new Pen(brush, 2f + 3f * thick) { LineJoin = LineJoin.Round };
         g.DrawLines(pen, points);
     }
 
-    static Brush CreateBrush(Size size, Settings s, float time)
+    static Brush CreateBrush(Size size, Settings s, float time, float punch)
     {
-        var c1 = Settings.Parse(s.Color1);
+        var c1 = Brighten(Settings.Parse(s.Color1), punch);
         if (s.Colors == ColorMode.Solido) return new SolidBrush(c1);
-        if (s.Colors == ColorMode.PorNivel) return LevelGradient(size, s);
+        if (s.Colors == ColorMode.PorNivel) return LevelGradient(size, s, punch);
 
         bool vertical = s.Colors == ColorMode.GradienteVertical;
         var rect = new Rectangle(-1, -1, size.Width + 2, size.Height + 2);
@@ -246,11 +271,11 @@ static class Renderer
 
         Color[] colors;
         if (s.Colors == ColorMode.Arcoiris)
-            colors = [.. Enumerable.Range(0, 7).Select(i => FromHue(i * 60 + time * 40))];
+            colors = [.. Enumerable.Range(0, 7).Select(i => Brighten(FromHue(i * 60 + time * 40), punch))];
         else
         {
-            var c2 = Settings.Parse(s.Color2);
-            var c3 = Settings.Parse(s.Color3);
+            var c2 = Brighten(Settings.Parse(s.Color2), punch);
+            var c3 = Brighten(Settings.Parse(s.Color3), punch);
             colors = vertical ? [c3, c2, c1] : [c1, c2, c3];
         }
 
@@ -262,7 +287,7 @@ static class Renderer
         return brush;
     }
 
-    static Color FromHue(float hue)
+    internal static Color FromHue(float hue)
     {
         float h = (hue % 360) / 60f;
         float x = 1 - Math.Abs(h % 2 - 1);

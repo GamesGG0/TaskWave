@@ -8,6 +8,9 @@ enum VisualStyle { Barras, Montaña, Onda, Waveform, Cinta }
 enum ColorMode { GradienteHorizontal, GradienteVertical, Arcoiris, Solido, PorNivel }
 enum LayerMode { Detras, Encima }
 enum TrayIconStyle { Color, White, Black }
+enum BackgroundColorMode { Colorful, Visualizer, Custom }
+enum Harmony { Monochromatic, Analogous, Complementary, SplitComplementary, Triadic, Rectangle, Square }
+enum MusicStyle { Balanced, Edm, Pop, Rock, HipHop, Acoustic, Custom }
 
 sealed class Settings
 {
@@ -40,6 +43,34 @@ sealed class Settings
     public bool Priority { get; set; }
     public bool AllMonitors { get; set; } = true;
     public int Fps { get; set; } = 60;
+    public int DelayMs { get; set; }
+    public int Glow { get; set; }
+    public int GlowSpill { get; set; } = 40;
+    public int Punch { get; set; } = 50;
+    public int Brightness { get; set; } = 100;
+    public int GlowSensitivity { get; set; } = 50;
+    public int BassFlash { get; set; } = 60;
+    public MusicStyle MusicStyle { get; set; }
+    public int CustomLow { get; set; } = 100;
+    public int CustomMid { get; set; } = 100;
+    public int CustomHigh { get; set; } = 100;
+
+    public bool Background { get; set; }
+    public bool BackgroundTiles { get; set; } = true;
+    public bool BackgroundBars { get; set; } = true;
+    public bool BackgroundGlow { get; set; } = true;
+    public bool BackgroundLines { get; set; } = true;
+    public bool BackgroundMood { get; set; }
+    public int BackgroundBrightness { get; set; } = 100;
+    public BackgroundColorMode BackgroundColors { get; set; }
+    public Harmony BackgroundHarmony { get; set; } = Harmony.Analogous;
+    public string BackgroundBaseColor { get; set; } = "#FF3B6B";
+    public int BackgroundRotation { get; set; } = 25;
+    public string MainColor { get; set; } = "#6BACFF";
+    public string SecondColor { get; set; } = "#E69600";
+    public string AccentColor { get; set; } = "#FE7A8E";
+    public int BackgroundOpacity { get; set; } = 70;
+    public int TileSize { get; set; } = 16;
 
     static string AppData => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     static string FilePath => Path.Combine(AppData, "Kiisum!", "TaskWave", "settings.json");
