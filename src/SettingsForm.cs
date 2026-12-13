@@ -84,7 +84,7 @@ sealed class SettingsForm : Form
         Header("Sound");
         Slider("Sensitivity", -20, 40, s => s.SensitivityDb, v => _s.SensitivityDb = v, v => $"{v:+0;-0;0} dB");
         Choice("Music style", ["Balanced", "EDM", "Pop", "Rock", "Hip-hop", "Acoustic / classical", "Custom"],
-            () => (int)_s.MusicStyle, v => _s.MusicStyle = (MusicStyle)v);
+            () => (int)_s.MusicStyle, v => { _s.MusicStyle = (MusicStyle)v; Emphasis.ApplyPreset(_s); });
         bool CustomStyle() => _s.MusicStyle == MusicStyle.Custom;
         When(CustomStyle, Slider("Lows", 0, 200, s => s.CustomLow, v => _s.CustomLow = v, v => $"{v}%"));
         When(CustomStyle, Slider("Mids", 0, 200, s => s.CustomMid, v => _s.CustomMid = v, v => $"{v}%"));
