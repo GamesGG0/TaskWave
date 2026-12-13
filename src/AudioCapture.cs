@@ -8,38 +8,40 @@ sealed class AudioCapture : IDisposable
     public const int SampleRate = 48000;
 
     public WaveHistory History { get; } = new();
+    public Action? Sound { get; set; }
 
-    readonly float[] _ring = new float[32768];
-    int _write;
-    long _lastDataTicks;
+    readonly float[] _ring = new float[1 << 16];
+    long _written, _lastDataTicks, _lastSoundTicks;
     readonly object _lock = new();
     readonly Thread _thread;
     volatile bool _running = true;
 
     public AudioCapture()
     {
-        _thread = new Thread(Run) { IsBackground = true, Name = "audio" };
+        _thread = new Thread(Run) { IsBackground = true, Name = "audio", Priority = ThreadPriority.AboveNormal };
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
     }
 
-    public bool ReadLatest(float[] dest)
+    public bool Read(float[] dest, double delay)
     {
         lock (_lock)
         {
-            if (Stopwatch.GetElapsedTime(_lastDataTicks).TotalMilliseconds > 200)
+            double age = Stopwatch.GetElapsedTime(_lastDataTicks).TotalSeconds;
+            if (age > 0.2 + delay)
             {
                 Array.Clear(dest);
                 return false;
             }
-            int start = (_write - dest.Length + _ring.Length) % _ring.Length;
+            long end = _written - (long)Math.Clamp((delay - age) * SampleRate, 0, _ring.Length - dest.Length);
             float peak = 0;
             for (int i = 0; i < dest.Length; i++)
             {
-                dest[i] = _ring[(start + i) % _ring.Length];
+                long index = end - dest.Length + i;
+                dest[i] = index < 0 ? 0 : _ring[(int)(index & (_ring.Length - 1))];
                 peak = MathF.Max(peak, MathF.Abs(dest[i]));
             }
-            return peak > 0.0001f;
+            return peak > 0.0001f || Stopwatch.GetElapsedTime(_lastSoundTicks).TotalSeconds < delay;
         }
     }
 
@@ -60,14 +62,12 @@ sealed class AudioCapture : IDisposable
         IAudioClient? client = null;
         IAudioCaptureClient? capture = null;
         IntPtr format = IntPtr.Zero;
+        using var ready = new AutoResetEvent(false);
+        using var timer = new PreciseTimer();
         try
         {
             device = DefaultDevice(enumerator);
             string id = DeviceId(device);
-
-            var iid = typeof(IAudioClient).GUID;
-            Check(device.Activate(ref iid, 23, IntPtr.Zero, out object o));
-            client = (IAudioClient)o;
 
             var wf = new WaveFormatEx
             {
@@ -78,11 +78,20 @@ sealed class AudioCapture : IDisposable
             Marshal.StructureToPtr(wf, format, false);
 
             const int Loopback = 0x00020000;
+            const int EventCallback = 0x00040000;
             const int AutoConvert = unchecked((int)0x80000000);
             const int SrcQuality = 0x08000000;
-            Check(client.Initialize(0, Loopback | AutoConvert | SrcQuality, 2_000_000, 0, format, IntPtr.Zero));
+            client = Activate(device);
+            bool events = client.Initialize(0, Loopback | EventCallback | AutoConvert | SrcQuality, 2_000_000, 0, format, IntPtr.Zero) == 0
+                && client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle()) == 0;
+            if (!events)
+            {
+                Marshal.ReleaseComObject(client);
+                client = Activate(device);
+                Check(client.Initialize(0, Loopback | AutoConvert | SrcQuality, 2_000_000, 0, format, IntPtr.Zero));
+            }
 
-            iid = typeof(IAudioCaptureClient).GUID;
+            var iid = typeof(IAudioCaptureClient).GUID;
             Check(client.GetService(ref iid, out object c));
             capture = (IAudioCaptureClient)c;
             Check(client.Start());
@@ -91,7 +100,8 @@ sealed class AudioCapture : IDisposable
             long lastDeviceCheck = Stopwatch.GetTimestamp();
             while (_running)
             {
-                Thread.Sleep(8);
+                if (events) ready.WaitOne(20);
+                else timer.Wait(0.003);
                 Check(capture.GetNextPacketSize(out int packet));
                 while (packet > 0)
                 {
@@ -127,20 +137,36 @@ sealed class AudioCapture : IDisposable
 
     void Push(float[] interleaved, int frames)
     {
+        float peak = 0;
         lock (_lock)
         lock (History)
         {
+            long now = Stopwatch.GetTimestamp();
+            double gap = Stopwatch.GetElapsedTime(_lastDataTicks, now).TotalSeconds - (double)frames / SampleRate;
+            if (gap > 0.05)
+                for (long n = (long)Math.Min(gap * SampleRate, _ring.Length); n > 0; n--)
+                    _ring[(int)(_written++ & (_ring.Length - 1))] = 0;
+
             History.PadSilence();
             for (int i = 0; i < frames; i++)
             {
                 float mono = (interleaved[i * 2] + interleaved[i * 2 + 1]) * 0.5f;
-                _ring[_write] = mono;
-                _write = (_write + 1) % _ring.Length;
+                _ring[(int)(_written++ & (_ring.Length - 1))] = mono;
                 History.Add(mono);
+                peak = MathF.Max(peak, MathF.Abs(mono));
             }
             History.MarkRealData();
-            _lastDataTicks = Stopwatch.GetTimestamp();
+            _lastDataTicks = now;
+            if (peak > 0.0001f) _lastSoundTicks = now;
         }
+        if (peak > 0.0001f) Sound?.Invoke();
+    }
+
+    static IAudioClient Activate(IMMDevice device)
+    {
+        var iid = typeof(IAudioClient).GUID;
+        Check(device.Activate(ref iid, 23, IntPtr.Zero, out object o));
+        return (IAudioClient)o;
     }
 
     static IMMDevice DefaultDevice(IMMDeviceEnumerator e)
