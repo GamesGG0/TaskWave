@@ -115,14 +115,20 @@ sealed class SettingsForm : Form
         When(() => _s.Background && _s.BackgroundTiles,
             Slider("Tile size", 4, 48, s => s.TileSize, v => _s.TileSize = v, v => $"{v} px"));
         bool Tiled() => _s.Background && _s.BackgroundTiles;
+        bool Barred() => _s.Background && _s.BackgroundBars;
         string Strength(int v) => v == 0 ? "Off" : $"{v}%";
-        When(Tiled, Slider("Drum tiles", 0, 200, s => s.DrumTiles, v => _s.DrumTiles = v, Strength));
-        When(Tiled, Slider("Bass tiles", 0, 200, s => s.BassTiles, v => _s.BassTiles = v, Strength));
-        When(Tiled, Slider("Piano tiles", 0, 200, s => s.PianoTiles, v => _s.PianoTiles = v, Strength));
-        When(Tiled, Slider("Hi-hat tiles", 0, 200, s => s.HatTiles, v => _s.HatTiles = v, Strength));
-        When(Tiled, Slider("Static", 0, 200, s => s.StaticTiles, v => _s.StaticTiles = v, Strength));
-        When(() => _s.Background && _s.BackgroundBars,
-            Slider("Running bars", 0, 200, s => s.BarStrength, v => _s.BarStrength = v, Strength));
+        When(Tiled, Slider("Drum intensity", 0, 200, s => s.DrumTiles, v => _s.DrumTiles = v, Strength));
+        When(Tiled, Slider("Drum sensitivity", 0, 100, s => s.DrumSensitivity, v => _s.DrumSensitivity = v, v => $"{v}%"));
+        When(Tiled, Slider("Bass intensity", 0, 200, s => s.BassTiles, v => _s.BassTiles = v, Strength));
+        When(Tiled, Slider("Bass sensitivity", 0, 100, s => s.BassSensitivity, v => _s.BassSensitivity = v, v => $"{v}%"));
+        When(Tiled, Slider("Piano intensity", 0, 200, s => s.PianoTiles, v => _s.PianoTiles = v, Strength));
+        When(Tiled, Slider("Piano sensitivity", 0, 100, s => s.PianoSensitivity, v => _s.PianoSensitivity = v, v => $"{v}%"));
+        When(Tiled, Slider("Hi-hat intensity", 0, 200, s => s.HatTiles, v => _s.HatTiles = v, Strength));
+        When(Tiled, Slider("Hi-hat sensitivity", 0, 100, s => s.HatSensitivity, v => _s.HatSensitivity = v, v => $"{v}%"));
+        When(Tiled, Slider("Static intensity", 0, 200, s => s.StaticTiles, v => _s.StaticTiles = v, Strength));
+        When(Tiled, Slider("Static sensitivity", 0, 100, s => s.StaticSensitivity, v => _s.StaticSensitivity = v, v => $"{v}%"));
+        When(Barred, Slider("Running bar intensity", 0, 200, s => s.BarStrength, v => _s.BarStrength = v, Strength));
+        When(Barred, Slider("Running bar sensitivity", 0, 100, s => s.BarSensitivity, v => _s.BarSensitivity = v, v => $"{v}%"));
         When(() => _s.Background,
             Slider("Brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
         When(() => _s.Background,

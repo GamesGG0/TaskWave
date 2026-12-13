@@ -82,6 +82,8 @@ sealed class Visualizer : IDisposable
         {
             _spectrum.Profile(_profile, _settings.SensitivityDb);
             _pulse.Update(_spectrum, _profile, _settings.SensitivityDb, dt);
+            if (background) _pulse.Layers(_spectrum, _settings.SensitivityDb, dt,
+                Pulse.Sense(_settings.DrumSensitivity), Pulse.Sense(_settings.HatSensitivity), Pulse.Sense(_settings.BarSensitivity));
             if (retuned) _pulse.Reseed();
         }
         if (background)

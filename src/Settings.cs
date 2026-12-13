@@ -68,6 +68,12 @@ sealed class Settings
     public int HatTiles { get; set; } = 100;
     public int StaticTiles { get; set; } = 100;
     public int BarStrength { get; set; } = 100;
+    public int DrumSensitivity { get; set; } = 50;
+    public int BassSensitivity { get; set; } = 50;
+    public int PianoSensitivity { get; set; } = 50;
+    public int HatSensitivity { get; set; } = 50;
+    public int StaticSensitivity { get; set; } = 50;
+    public int BarSensitivity { get; set; } = 50;
     public BackgroundColorMode BackgroundColors { get; set; }
     public Harmony BackgroundHarmony { get; set; } = Harmony.Analogous;
     public string BackgroundBaseColor { get; set; } = "#FF3B6B";
