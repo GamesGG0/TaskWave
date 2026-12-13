@@ -43,6 +43,7 @@ sealed class Settings
     public bool Priority { get; set; }
     public bool AllMonitors { get; set; } = true;
     public int Fps { get; set; } = 60;
+    public int Version { get; set; }
     public int DelayMs { get; set; }
     public int Glow { get; set; }
     public int GlowSpill { get; set; } = 40;
@@ -106,10 +107,20 @@ sealed class Settings
                 File.Move(OldFilePath, FilePath);
                 Directory.Delete(Path.GetDirectoryName(OldFilePath)!);
             }
-            if (Exists) return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new();
+            if (Exists) return Migrate(JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json));
         }
         catch (Exception e) when (e is IOException or JsonException) { }
-        return new();
+        return Migrate(null);
+    }
+
+    const int CurrentVersion = 2;
+
+    static Settings Migrate(Settings? s)
+    {
+        if (s == null) return new() { Version = CurrentVersion };
+        if (s.Version < 2 && s.Layer == LayerMode.Encima) s.Opacity = Math.Max(10, s.Opacity / 2);
+        s.Version = CurrentVersion;
+        return s;
     }
 
     public void Save()
