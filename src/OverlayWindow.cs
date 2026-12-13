@@ -15,6 +15,7 @@ sealed class OverlayWindow : NativeWindow, IDisposable
     public int Spill { get; private set; }
     public float Scale { get; private set; } = 1;
     public OverlayPart Part { get; set; }
+    public IntPtr Above { get; set; }
 
     Rectangle _bounds;
     IntPtr _memDc, _dib, _oldBitmap;
@@ -74,8 +75,8 @@ sealed class OverlayWindow : NativeWindow, IDisposable
 
         if (show)
         {
-            bool top = Part == OverlayPart.Front || (Part == OverlayPart.All && s.Layer == LayerMode.Encima);
-            var after = top ? Native.HWND_TOPMOST : Taskbar;
+            bool top = Part != OverlayPart.Back && s.Layer == LayerMode.Encima;
+            var after = top ? Native.HWND_TOPMOST : Part == OverlayPart.Back && s.Layer != LayerMode.Encima && Above != IntPtr.Zero ? Above : Taskbar;
             Native.SetWindowPos(Handle, after, 0, 0, 0, 0,
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }

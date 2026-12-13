@@ -46,10 +46,10 @@ sealed class Settings
     public int DelayMs { get; set; }
     public int Glow { get; set; }
     public int GlowSpill { get; set; } = 40;
-    public int Punch { get; set; } = 50;
+    public int Punch { get; set; }
     public int Brightness { get; set; } = 100;
     public int GlowSensitivity { get; set; } = 50;
-    public int BassFlash { get; set; } = 60;
+    public int BassFlash { get; set; }
     public MusicStyle MusicStyle { get; set; }
     public int CustomLow { get; set; } = 100;
     public int CustomMid { get; set; } = 100;

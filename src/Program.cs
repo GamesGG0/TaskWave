@@ -11,7 +11,10 @@ static class Program
         using var mutex = new Mutex(true, Id, out bool first);
         if (!first)
         {
-            Native.AllowSetForegroundWindow(-1);
+            using (var self = System.Diagnostics.Process.GetCurrentProcess())
+                foreach (var other in System.Diagnostics.Process.GetProcessesByName(self.ProcessName))
+                    using (other)
+                        if (other.Id != self.Id) Native.AllowSetForegroundWindow(other.Id);
             showSignal.Set();
             return;
         }

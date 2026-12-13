@@ -42,8 +42,8 @@ sealed class FramePacer : NativeWindow, IDisposable
                 last = Next(last);
                 timer.Wait((last - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency);
             }
-            if (_running && Interlocked.Exchange(ref _pending, 1) == 0)
-                Native.PostMessage(_window, WM_FRAME, IntPtr.Zero, IntPtr.Zero);
+            if (_running && Interlocked.Exchange(ref _pending, 1) == 0 && !Native.PostMessage(_window, WM_FRAME, IntPtr.Zero, IntPtr.Zero))
+                Volatile.Write(ref _pending, 0);
         }
     }
 
@@ -83,8 +83,8 @@ sealed class FramePacer : NativeWindow, IDisposable
     {
         _running = false;
         _wake.Set();
-        _thread.Join(500);
+        bool stopped = _thread.Join(500);
         DestroyHandle();
-        _wake.Dispose();
+        if (stopped) _wake.Dispose();
     }
 }

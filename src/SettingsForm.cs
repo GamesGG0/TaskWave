@@ -130,9 +130,9 @@ sealed class SettingsForm : Form
         When(Barred, Slider("Running bar intensity", 0, 200, s => s.BarStrength, v => _s.BarStrength = v, Strength));
         When(Barred, Slider("Running bar sensitivity", 0, 100, s => s.BarSensitivity, v => _s.BarSensitivity = v, v => $"{v}%"));
         When(() => _s.Background,
-            Slider("Brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
+            Slider("Background brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
         When(() => _s.Background,
-            Slider("Opacity", 0, 100, s => s.BackgroundOpacity, v => _s.BackgroundOpacity = v, v => $"{v}%"));
+            Slider("Background opacity", 0, 100, s => s.BackgroundOpacity, v => _s.BackgroundOpacity = v, v => $"{v}%"));
 
         Header("App");
         Choice("Position", ["Behind the taskbar", "On top"], () => (int)_s.Layer, v => _s.Layer = (LayerMode)v);

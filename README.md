@@ -39,7 +39,7 @@ taskbar. **Glow sensitivity** sets how strong the song has to be for the glow (a
 to light up: higher reacts to quieter parts, lower saves it for the loudest ones.
 
 **Brightness** darkens (below 100%) or lightens (above 100%) the visualizer's colors. The background has
-its own **Brightness** for the tiles, running bars and glow; its floor stays dark either way.
+its own **Background brightness** for the tiles, running bars and glow; its floor stays dark either way.
 
 **Punch** makes the visualizer thicker and brighter when the sound is powerful: lines and waveforms get
 wider, bars close their gaps, and colors lighten on loud beats. Off keeps it the same size all the time.
@@ -47,7 +47,9 @@ wider, bars close their gaps, and colors lighten on loud beats. Off keeps it the
 **Bass flash** makes every kick drum flash: the visualizer gets thicker, lighter and fully opaque for a
 moment (and its glow bursts if Glow is on), and the background flashes light across the whole taskbar in
 its own colors, with a brighter ripple and glow. It fades in about a quarter of a second. The music style's
-**Lows** setting scales it too. Off turns it off.
+**Lows** setting scales it too. It goes up to 300% for a stronger, longer flash, and below 0 it turns
+around so every kick briefly darkens the visualizer and the background instead (down to -300%). Off
+turns it off.
 
 **Music style** changes how much each range of frequencies counts, for the visualizer and the background:
 
@@ -152,6 +154,10 @@ a blue (custom colors keep their hue). Where parts light the same tile, the stro
 leads and the others pull it a little toward them, so mixes stay clean instead of turning grey. Lit
 tiles give off a soft halo onto their neighbors, and the glow and running bars brighten what they pass
 over.
+
+Each part of the background has an **intensity** (how bright it gets, 0-200%) and a **sensitivity** (how
+easily it reacts) slider: drums, bass, piano, hi-hats, static and running bars. Picking a music style
+sets all of them to a preset for that style; **Custom** leaves them as they are.
 
 **Tile size** sets the size of the squares and **Background opacity** how solid the dark backdrop is (0%
 shows only the effects over your wallpaper). With **Mirror** on, the bass and piano

@@ -77,8 +77,9 @@ sealed class Visualizer : IDisposable
         _tuning = tuning;
         var levels = _spectrum.Bands(_settings.Bars, _settings.SensitivityDb, _settings.Smoothing / 100f, dt);
 
-        bool background = _settings.Background;
-        if (background || _settings.Glow > 0 || _settings.Punch > 0 || _settings.BassFlash != 0)
+        bool shown = _overlays.Any(o => o.Visible) || _backs.Values.Any(b => b.Visible);
+        bool background = _settings.Background && shown;
+        if (shown && (background || _settings.Glow > 0 || _settings.Punch > 0 || _settings.BassFlash != 0))
         {
             _spectrum.Profile(_profile, _settings.SensitivityDb);
             _pulse.Update(_spectrum, _profile, _settings.SensitivityDb, dt);
@@ -124,7 +125,7 @@ sealed class Visualizer : IDisposable
             if (background)
                 behind.Background.Step(behind.TaskbarArea.Size, behind.Scale, _settings, _pulse, _pitch, _profile, _hue, (float)now, dt);
             if (background && back != null)
-                back.Render(g => back.Background.Draw(g, back.TaskbarArea, back.Spill, _settings), opacity);
+                back.Render(g => back.Background.Draw(g, back.TaskbarArea, back.Spill, _settings), 100);
             overlay.Render(g =>
             {
                 if (background && back == null) overlay.Background.Draw(g, overlay.TaskbarArea, overlay.Spill, _settings);
@@ -178,7 +179,7 @@ sealed class Visualizer : IDisposable
                 _asleep = false;
             }
 
-        bool split = _settings.Background && _settings.Layer == LayerMode.Encima;
+        bool split = _settings.Background;
         foreach (var bar in _backs.Keys.ToList())
             if (!split || !taskbars.Contains(bar))
             {
@@ -192,7 +193,7 @@ sealed class Visualizer : IDisposable
             if (split && !_backs.ContainsKey(overlay.Taskbar))
                 _backs[overlay.Taskbar] = new OverlayWindow(overlay.Taskbar) { Part = OverlayPart.Back };
             Sync(overlay);
-            if (_backs.TryGetValue(overlay.Taskbar, out var back)) Sync(back);
+            if (_backs.TryGetValue(overlay.Taskbar, out var back)) { back.Above = overlay.Handle; Sync(back); }
         }
     }
 
