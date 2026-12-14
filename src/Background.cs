@@ -183,7 +183,7 @@ sealed class Background : IDisposable
     {
         _bassHold = pulse.Kick > 0 ? 0.15f : _bassHold - dt;
         if (_bassHold <= 0) _bass += (pitch.Bass - _bass) * (1 - MathF.Exp(-dt / 0.04f));
-        _bassFlash = MathF.Max(_bassFlash * MathF.Exp(-dt / 0.15f), pulse.Kick);
+        _bassFlash = MathF.Max(_bassFlash * MathF.Exp(-dt / 0.15f), MathF.Min(1, pulse.Kick * _bassSense));
         float level = MathF.Min(1, pitch.BassLevel * _bassSense), light = (0.3f * level + 0.4f * _bassFlash) * _emphasis.Low * _bassGain;
         for (int c = 0; c < _columns; c++)
         {

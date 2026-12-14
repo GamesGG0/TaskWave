@@ -6,7 +6,7 @@ namespace TaskWave;
 sealed class DelayTest : Form
 {
     public const int Rate = AudioCapture.SampleRate, Clicks = 16, Warmup = 3;
-    public const double Lead = 0.6, Gap = 0.75;
+    public const double Lead = 0.6, Gap = 0.75, Anticipation = 0.02;
     const int Spacing = (int)(Gap * Rate);
     const double Length = Lead + Clicks * Gap + 0.8;
 
@@ -14,7 +14,7 @@ sealed class DelayTest : Form
 
     readonly AudioCapture _audio;
     readonly int _fps;
-    readonly Label _message = new() { AutoSize = false, Size = new Size(380, 66), Margin = new Padding(0, 0, 0, 8) };
+    readonly Label _message = new() { AutoSize = true, MinimumSize = new Size(380, 66), MaximumSize = new Size(380, 0), Margin = new Padding(0, 0, 0, 8) };
     readonly Label _pad = new()
     {
         Text = "Tap here or press Space", TextAlign = ContentAlignment.MiddleCenter, Size = new Size(380, 110),
@@ -53,7 +53,11 @@ sealed class DelayTest : Form
         _message.Text = "Put on the headphones or speakers you listen with and pause any music. Press Start, then press "
             + "Space or click the box every time you hear a click. It takes about 13 seconds.";
         var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
-        var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Size = new Size(380, 36), Margin = new Padding(0, 10, 0, 0) };
+        var buttons = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.RightToLeft, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(380, 36), Margin = new Padding(0, 10, 0, 0),
+        };
         buttons.Controls.AddRange([close, _use, _start]);
         var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(14) };
         layout.Controls.AddRange([_message, _pad, buttons]);
@@ -160,9 +164,11 @@ sealed class DelayTest : Form
             return;
         }
         DelayMs = result.DelayMs;
-        _message.Text = $"Your sound arrives about {result.Latency * 1000:F0} ms after Windows plays it (your taps were steady to "
-            + $"about ±{result.Spread * 1000:F0} ms), so the visuals should wait {result.DelayMs} ms. You can fine-tune it with the slider afterwards.";
-        _use.Text = $"Use {result.DelayMs} ms";
+        _message.Text = DelayMs == 0
+            ? "Your sound reaches you about as soon as Windows plays it, so the visuals don't need a delay."
+            : $"Your sound arrives about {result.Latency * 1000:F0} ms after Windows plays it, so the visuals should wait {DelayMs} ms "
+                + $"(your taps were steady to about ±{result.Spread * 1000:F0} ms). It's an estimate, so fine-tune it with the slider if needed.";
+        _use.Text = DelayMs == 0 ? "Use no delay" : $"Use {DelayMs} ms";
         _use.Visible = true;
         _use.Focus();
     }
@@ -240,7 +246,7 @@ sealed class DelayTest : Form
         double middle = Median(offsets), deviation = Median([.. offsets.Select(o => Math.Abs(o - middle))]);
         List<double> kept = [.. offsets.Where(o => Math.Abs(o - middle) <= Math.Max(0.06, 3 * deviation))];
         if (kept.Count < 6) return new(0, 0, 0, Few);
-        double latency = Median(kept), spread = Median([.. kept.Select(o => Math.Abs(o - latency))]);
+        double tapped = Median(kept), spread = Median([.. kept.Select(o => Math.Abs(o - tapped))]), latency = tapped + Anticipation;
         if (spread > 0.04) return new(0, latency, spread, "Your taps were too uneven to measure. Try again and tap along steadily with the clicks.");
         int delay = (int)Math.Clamp(Math.Round(latency * 1000 - 500.0 / fps - 2), 0, Visualizer.MaxDelayMs);
         return new(delay, latency, spread, null);
