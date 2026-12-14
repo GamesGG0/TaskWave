@@ -16,6 +16,7 @@ sealed class Visualizer : IDisposable
     (int Sensitivity, (float, float, float) Weights)? _tuning;
     readonly List<OverlayWindow> _overlays = [];
     readonly Dictionary<IntPtr, OverlayWindow> _backs = [];
+    readonly List<OverlayWindow> _drawn = [];
     readonly FramePacer _pacer;
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly float[] _profile = new float[Background.Bands];
@@ -116,27 +117,60 @@ sealed class Visualizer : IDisposable
         float glow = Bloom.Amount(_settings, _pulse) + Math.Clamp(_settings.Glow, 0, 100) / 100f * 1.5f * lift;
         float punch = Math.Max(Math.Clamp(_settings.Punch, 0, 100) / 100f * Math.Clamp(_pulse.Strength * (0.75f + 0.5f * _pulse.Beat), 0, 1), 0.7f * lift);
         opacity += (int)((100 - opacity) * lift);
+        _drawn.Clear();
         foreach (var overlay in _overlays)
         {
             var back = _backs.GetValueOrDefault(overlay.Taskbar);
-            var behind = back ?? overlay;
-            behind.Background.Mood = _settings.BackgroundMood ? _mood : null;
-            if (retuned) behind.Background.Reseed();
-            if (background)
-                behind.Background.Step(behind.TaskbarArea.Size, behind.Scale, _settings, _pulse, _pitch, _profile, _hue, (float)now, dt);
-            if (background && back != null)
-                back.Render(g => back.Background.Draw(g, back.TaskbarArea, back.Spill, _settings), 100);
-            overlay.Render(g =>
+            if (retuned)
             {
-                if (background && back == null) overlay.Background.Draw(g, overlay.TaskbarArea, overlay.Spill, _settings);
-                overlay.Bloom.Draw(g, overlay.VisualArea, overlay.Spill, glow,
-                    v => Renderer.Draw(v, overlay.VisualArea.Size, _settings, levels, samples, _history, _scroll, (float)now, punch, flash));
-            }, opacity);
+                overlay.Background.Reseed();
+                back?.Background.Reseed();
+            }
+            if (background && back != null) DrawBackground(back, now, dt);
+            DrawVisualizer(overlay, levels, samples, now, punch, flash, glow, opacity);
         }
 
         double linger = _settings.Style == VisualStyle.Cinta ? _settings.HistorySeconds + 1 : 2.5;
         if (now - _quietSince > linger) _asleep = true;
         return true;
+    }
+
+    OverlayWindow? Twin(OverlayWindow window)
+    {
+        foreach (var drawn in _drawn)
+            if (drawn.SameLayout(window)) return drawn;
+        return null;
+    }
+
+    void DrawBackground(OverlayWindow back, double now, float dt)
+    {
+        if (!back.Visible) return;
+        if (Twin(back) is { } twin)
+        {
+            back.CopyFrom(twin, 100);
+            return;
+        }
+        var scene = back.Background;
+        scene.Mood = _settings.BackgroundMood ? _mood : null;
+        scene.Step(back.TaskbarArea.Size, back.Scale, _settings, _pulse, _pitch, _profile, _hue, (float)now, dt);
+        var full = scene.Draw(back.TaskbarArea, back.Spill, _settings);
+        if (full != back.Surface || !back.Present(scene.Frame, 100))
+            back.Render(g => { if (!full.IsEmpty) scene.Blit(g, full); }, 100);
+        _drawn.Add(back);
+    }
+
+    void DrawVisualizer(OverlayWindow overlay, float[] levels, float[] samples, double now, float punch, float flash, float glow, int opacity)
+    {
+        if (!overlay.Visible) return;
+        if (Twin(overlay) is { } twin)
+        {
+            overlay.CopyFrom(twin, opacity);
+            return;
+        }
+        overlay.Render(g => overlay.Bloom.Draw(g, overlay.VisualArea, overlay.Spill, glow,
+            v => Renderer.Draw(v, overlay.VisualArea.Size, _settings, levels, samples, _history, _scroll, (float)now, punch, flash),
+            overlay.Pixels, overlay.Surface.Size), opacity);
+        _drawn.Add(overlay);
     }
 
     void AdvanceTape(double now, float dt, double delay)

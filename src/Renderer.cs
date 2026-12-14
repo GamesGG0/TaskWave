@@ -23,6 +23,9 @@ static class Renderer
     }
 
     static float _brightness = 1, _flash;
+    static PointF[] _points = [];
+
+    static PointF[] Points(int count) => _points.Length == count ? _points : _points = new PointF[count];
 
     static Color Shade(Color c) => _brightness == 1 ? c : _brightness < 1
         ? Color.FromArgb(c.A, (int)(c.R * _brightness), (int)(c.G * _brightness), (int)(c.B * _brightness))
@@ -51,12 +54,12 @@ static class Renderer
 
         float gain = MathF.Pow(10, s.SensitivityDb / 20f);
         float mid = size.Height / 2f, amp = size.Height / 2f - 1;
-        var points = new PointF[width * 2];
         if (s.Colors == ColorMode.PorNivel)
         {
             LevelColumns(g, size, s, min, max, gain, (int)Math.Ceiling(0.012 * width / seconds), thick, punch);
             return;
         }
+        var points = Points(width * 2);
         for (int x = 0; x < width; x++)
         {
             float hi = Math.Clamp(max[x] * gain, -1, 1);
@@ -170,7 +173,7 @@ static class Renderer
 
         float half = 0.8f + 2.4f * thick;
         int width = size.Width;
-        var points = new PointF[width * 2];
+        var points = Points(width * 2);
         float At(double pos)
         {
             int i = (int)pos;

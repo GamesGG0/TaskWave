@@ -1,4 +1,6 @@
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace TaskWave;
 
@@ -336,17 +338,17 @@ sealed class Background : IDisposable
         _beat = pulse.Beat;
     }
 
-    public void Draw(Graphics g, Rectangle area, int spill, Settings s)
+    public int[] Frame => _frame;
+
+    public Rectangle Draw(Rectangle area, int spill, Settings s)
     {
-        if (area.Width <= 0 || area.Height <= 0 || _axis.Length != _columns) return;
+        if (area.Width <= 0 || area.Height <= 0 || _axis.Length != _columns) return Rectangle.Empty;
         int top = s.BackgroundGlow ? Math.Clamp(spill, 0, area.Y) : 0;
         _bright = Math.Clamp(s.BackgroundBrightness, 25, 200) / 100f * (1 - 0.85f * _dim);
         var full = Rectangle.FromLTRB(area.Left, area.Top - top, area.Right, area.Bottom);
         int w = full.Width, h = area.Height;
-        if (_frameMap?.Size != full.Size)
+        if (_frame.Length != w * full.Height || _edgeRow.Length != w)
         {
-            _frameMap?.Dispose();
-            _frameMap = new Bitmap(w, full.Height, PixelFormat.Format32bppPArgb);
             _frame = new int[w * full.Height];
             _edgeRow = new int[w];
             _streakRow = new int[w];
@@ -362,6 +364,16 @@ sealed class Background : IDisposable
         if (s.BackgroundBars) DrawStreaks(w, h, top);
         if (_flash > 0.01f) DrawFlash(w, h, top);
         if (s.BackgroundGlow) DrawGlow(w, h, top);
+        return full;
+    }
+
+    public void Blit(Graphics g, Rectangle full)
+    {
+        if (_frameMap?.Size != full.Size)
+        {
+            _frameMap?.Dispose();
+            _frameMap = new Bitmap(full.Width, full.Height, PixelFormat.Format32bppPArgb);
+        }
         Pixel.Blit(g, _frameMap, _frame, full);
     }
 
@@ -399,6 +411,11 @@ sealed class Background : IDisposable
 
     int TileColor(int i, float x, float y, int emission)
     {
+        if (MathF.Max(MathF.Max(_live[i].Heat, _spark[i].Heat), MathF.Max(_fast[i].Heat, _slow[i].Heat)) < 0.02f)
+        {
+            _emission[emission] = _emission[emission + 1] = _emission[emission + 2] = 0;
+            return 0;
+        }
         Span<Cell> cells = [_live[i], _spark[i], _fast[i], _slow[i]];
         for (int p = 0; p < cells.Length; p++)
             for (int q = p + 1; q < cells.Length; q++)
@@ -461,6 +478,7 @@ sealed class Background : IDisposable
 
     void DrawHalo(int w, int h, int top)
     {
+        if (!_emission.AsSpan().ContainsAnyExcept(0f)) return;
         Spread(_emission, _blurred, 1, 0);
         Spread(_blurred, _emission, 1, 0);
         Spread(_emission, _blurred, 0, 1);
@@ -479,20 +497,55 @@ sealed class Background : IDisposable
 
     void Spread(float[] from, float[] to, int dx, int dy)
     {
+        int stride = _columns * 3;
+        if (dy != 0)
+        {
+            for (int r = 0; r < _rows; r++)
+            {
+                int Row(int t) => Math.Clamp(r + t, 0, _rows - 1) * stride;
+                Taps(from, Row(-2), Row(-1), Row(0), Row(1), Row(2), to, r * stride, stride);
+            }
+            return;
+        }
         for (int r = 0; r < _rows; r++)
+        {
+            int row = r * stride;
+            int inner = _columns >= 5 ? 2 : _columns;
             for (int c = 0; c < _columns; c++)
             {
-                float red = 0, green = 0, blue = 0;
-                for (int t = -2; t <= 2; t++)
+                if (c == inner && c < _columns - 2)
                 {
-                    int k = (Math.Clamp(r + t * dy, 0, _rows - 1) * _columns + Math.Clamp(c + t * dx, 0, _columns - 1)) * 3;
-                    red += from[k] * Kernel[t + 2];
-                    green += from[k + 1] * Kernel[t + 2];
-                    blue += from[k + 2] * Kernel[t + 2];
+                    int start = row + c * 3, count = (_columns - 4) * 3;
+                    Taps(from, start - 6, start - 3, start, start + 3, start + 6, to, start, count);
+                    c = _columns - 3;
+                    continue;
                 }
-                int i = (r * _columns + c) * 3;
-                (to[i], to[i + 1], to[i + 2]) = (red, green, blue);
+                int Column(int t) => row + Math.Clamp(c + t, 0, _columns - 1) * 3;
+                Taps(from, Column(-2), Column(-1), Column(0), Column(1), Column(2), to, row + c * 3, 3);
             }
+        }
+    }
+
+    static void Taps(float[] from, int a, int b, int c, int d, int e, float[] to, int at, int count)
+    {
+        int i = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            ref float source = ref MemoryMarshal.GetArrayDataReference(from);
+            ref float target = ref MemoryMarshal.GetArrayDataReference(to);
+            var outer = Vector128.Create(Kernel[0]);
+            var near = Vector128.Create(Kernel[1]);
+            var center = Vector128.Create(Kernel[2]);
+            for (; i <= count - 4; i += 4)
+            {
+                var sum = (Vector128.LoadUnsafe(ref source, (nuint)(a + i)) + Vector128.LoadUnsafe(ref source, (nuint)(e + i))) * outer
+                    + (Vector128.LoadUnsafe(ref source, (nuint)(b + i)) + Vector128.LoadUnsafe(ref source, (nuint)(d + i))) * near
+                    + Vector128.LoadUnsafe(ref source, (nuint)(c + i)) * center;
+                sum.StoreUnsafe(ref target, (nuint)(at + i));
+            }
+        }
+        for (; i < count; i++)
+            to[at + i] = (from[a + i] + from[e + i]) * Kernel[0] + (from[b + i] + from[d + i]) * Kernel[1] + from[c + i] * Kernel[2];
     }
 
     void DrawTiles(int w, int h, int top, bool lines)
