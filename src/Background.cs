@@ -79,7 +79,7 @@ sealed class Background : IDisposable
             _slow[i].Heat *= slow;
         }
 
-        static float Gain(int v) => Math.Clamp(v, 0, 200) / 100f;
+        static float Gain(int v) => Math.Clamp(v, 0, 300) / 100f;
         (_drums, _bassGain, _keys, _hats, _static, _bars) =
             (Gain(s.DrumTiles), Gain(s.BassTiles), Gain(s.PianoTiles), Gain(s.HatTiles), Gain(s.StaticTiles), Gain(s.BarStrength));
         if (s.BackgroundTiles)

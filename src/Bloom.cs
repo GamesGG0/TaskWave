@@ -17,7 +17,7 @@ sealed class Bloom : IDisposable
         Math.Clamp(s.Glow, 0, 100) / 100f * (0.4f + 2f * Sensitive(s, pulse.Strength) + 0.4f * pulse.Beat);
 
     public static float Sensitive(Settings s, float strength) =>
-        Math.Clamp(strength * MathF.Pow(2, (Math.Clamp(s.GlowSensitivity, 0, 100) - 50) / 25f), 0, 1);
+        Math.Clamp(strength * Pulse.Sense(s.GlowSensitivity), 0, 1);
 
     public void Draw(Graphics g, Rectangle area, int spill, float amount, Action<Graphics> draw, IntPtr pixels = default, Size surface = default)
     {

@@ -35,8 +35,9 @@ something with a clear beat and raise the delay until they match. Wired speakers
 **Glow** adds a soft light around the visualizer that gets brighter when the song is strong and pulses on
 the beat. It is off by default. **Glow spill** sets how far the glow (and the background's glow) can rise
 above the taskbar. It is drawn over your windows without blocking clicks, and Off keeps it inside the
-taskbar. **Glow sensitivity** sets how strong the song has to be for the glow (and the background's glow)
-to light up: higher reacts to quieter parts, lower saves it for the loudest ones.
+taskbar. **Glow sensitivity** (0-300%, 100% is normal) sets how strong the song has to be for the glow
+(and the background's glow) to light up: higher reacts to quieter parts, lower saves it for the loudest
+ones.
 
 **Brightness** darkens (below 100%) or lightens (above 100%) the visualizer's colors. The background has
 its own **Background brightness** for the tiles, running bars and glow; its floor stays dark either way.
@@ -155,9 +156,9 @@ leads and the others pull it a little toward them, so mixes stay clean instead o
 tiles give off a soft halo onto their neighbors, and the glow and running bars brighten what they pass
 over.
 
-Each part of the background has an **intensity** (how bright it gets, 0-200%) and a **sensitivity** (how
-easily it reacts) slider: drums, bass, piano, hi-hats, static and running bars. Picking a music style
-sets all of them to a preset for that style; **Custom** leaves them as they are.
+Each part of the background has an **intensity** (how bright it gets) and a **sensitivity** (how easily
+it reacts) slider, both 0-300% with 100% as normal: drums, bass, piano, hi-hats, static and running bars.
+Picking a music style sets all of them to a preset for that style; **Custom** leaves them as they are.
 
 **Tile size** sets the size of the squares and **Background opacity** how solid the dark backdrop is (0%
 shows only the effects over your wallpaper). With **Mirror** on, the bass and piano
