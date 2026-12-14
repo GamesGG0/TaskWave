@@ -58,7 +58,7 @@ sealed class TrayApp : ApplicationContext
     {
         if (_form == null || _form.IsDisposed)
         {
-            _form = new SettingsForm(_settings, () => { _visualizer.Refresh(); UpdateIcon(); });
+            _form = new SettingsForm(_settings, () => { _visualizer.Refresh(); UpdateIcon(); }, _visualizer.Audio);
             _form.FormClosed += (_, _) => _visualizer.Interactive = false;
             _visualizer.Interactive = true;
             _visualizer.Refresh();

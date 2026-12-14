@@ -31,6 +31,8 @@ changes from tools like Windhawk, and asks Windows not to throttle it. It uses a
 **Visual delay** holds the visuals back so they line up with what you hear. Wireless headphones and speakers
 (Bluetooth or a USB dongle) play sound later than Windows hands it over, so the visuals can land early. Play
 something with a clear beat and raise the delay until they match. Wired speakers usually need none.
+**Detect delay…** measures it for you: pause your music, press Start and tap Space (or click the box) on
+every click you hear. TaskWave compares your taps with when each click left Windows and sets the delay.
 
 **Glow** adds a soft light around the visualizer that gets brighter when the song is strong and pulses on
 the beat. It is off by default. **Glow spill** sets how far the glow (and the background's glow) can rise

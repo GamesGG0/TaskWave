@@ -45,6 +45,23 @@ sealed class AudioCapture : IDisposable
         }
     }
 
+    public long Written { get { lock (_lock) return _written; } }
+
+    public int Copy(long from, Span<float> dest, out long written, out long ticks)
+    {
+        lock (_lock)
+        {
+            (written, ticks) = (_written, _lastDataTicks);
+            int count = (int)Math.Clamp(_written - from, 0, dest.Length);
+            for (int i = 0; i < count; i++)
+            {
+                long index = from + i;
+                dest[i] = index < 0 || index < _written - _ring.Length ? 0 : _ring[(int)(index & (_ring.Length - 1))];
+            }
+            return count;
+        }
+    }
+
     void Run()
     {
         while (_running)

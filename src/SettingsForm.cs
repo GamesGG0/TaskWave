@@ -26,7 +26,7 @@ sealed class SettingsForm : Form
         ("White", ColorMode.Solido, "#FFFFFF", "#FFFFFF", "#FFFFFF"),
     ];
 
-    public SettingsForm(Settings settings, Action changed)
+    public SettingsForm(Settings settings, Action changed, AudioCapture? audio = null)
     {
         _s = settings;
         _changed = changed;
@@ -91,6 +91,19 @@ sealed class SettingsForm : Form
         When(CustomStyle, Slider("Highs", 0, 200, s => s.CustomHigh, v => _s.CustomHigh = v, v => $"{v}%"));
         Slider("Bass flash", -300, 300, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : v < 0 ? $"{v}% dark" : $"{v}%");
         Slider("Visual delay", 0, Visualizer.MaxDelayMs, s => s.DelayMs, v => _s.DelayMs = v, v => v == 0 ? "Off" : $"{v} ms");
+        if (audio != null)
+        {
+            var detect = new Button { Text = "Detect delay…", AutoSize = true };
+            detect.Click += (_, _) =>
+            {
+                using var test = new DelayTest(audio, _s.Fps >= 60 ? 60 : 30);
+                if (test.ShowDialog(this) != DialogResult.OK) return;
+                _s.DelayMs = test.DelayMs;
+                Apply();
+            };
+            _tips.SetToolTip(detect, "Plays a short click track. Tap along with what you hear to measure how late your headphones or speakers play sound");
+            Row("", detect);
+        }
 
         Column();
         Header("Background");

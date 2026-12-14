@@ -30,6 +30,7 @@ sealed class Visualizer : IDisposable
 
     public bool Paused { get; set; }
     public bool Interactive { get; set; }
+    public AudioCapture Audio => _audio;
 
     public Visualizer(Settings settings, bool demo)
     {
