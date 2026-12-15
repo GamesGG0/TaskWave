@@ -41,7 +41,7 @@ sealed class WaveHistory
 
     public void MarkRealData() => _lastReal = _paddedUntil = Stopwatch.GetTimestamp();
 
-    public void Columns(double end, double blocksPerColumn, float[] min, float[] max)
+    public void Columns(double end, double blocksPerColumn, Span<float> min, Span<float> max)
     {
         long last = (long)(end / blocksPerColumn) - 1;
         for (int x = 0; x < min.Length; x++)

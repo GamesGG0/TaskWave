@@ -18,7 +18,7 @@ sealed class OverlayWindow : NativeWindow, IDisposable
     public IntPtr Above { get; set; }
 
     Rectangle _bounds;
-    IntPtr _memDc, _dib, _oldBitmap;
+    IntPtr _memDc, _dib, _oldBitmap, _bits;
     Bitmap? _bitmap;
     bool _visible;
 
@@ -36,6 +36,12 @@ sealed class OverlayWindow : NativeWindow, IDisposable
 
     public Rectangle Bounds => _bounds;
     public bool Visible => _visible;
+    public Rectangle Surface => new(Point.Empty, _bounds.Size);
+    public IntPtr Pixels => _bits;
+
+    public bool SameLayout(OverlayWindow other) =>
+        Part == other.Part && _bounds.Size == other.Bounds.Size && TaskbarArea == other.TaskbarArea
+        && VisualArea == other.VisualArea && Spill == other.Spill && Scale == other.Scale;
 
     public void Sync(Settings s)
     {
@@ -99,6 +105,7 @@ sealed class OverlayWindow : NativeWindow, IDisposable
         _dib = Native.CreateDIBSection(screenDc, ref info, 0, out IntPtr bits, IntPtr.Zero, 0);
         Native.ReleaseDC(IntPtr.Zero, screenDc);
         _oldBitmap = Native.SelectObject(_memDc, _dib);
+        _bits = bits;
         _bitmap = new Bitmap(_bounds.Width, _bounds.Height, _bounds.Width * 4, PixelFormat.Format32bppPArgb, bits);
     }
 
@@ -111,7 +118,27 @@ sealed class OverlayWindow : NativeWindow, IDisposable
             g.SmoothingMode = SmoothingMode.AntiAlias;
             draw(g);
         }
+        Push(opacityPercent);
+    }
 
+    public bool Present(int[] pixels, int opacityPercent)
+    {
+        int count = _bounds.Width * _bounds.Height;
+        if (!_visible || _bitmap == null || pixels.Length != count) return false;
+        System.Runtime.InteropServices.Marshal.Copy(pixels, 0, _bits, count);
+        Push(opacityPercent);
+        return true;
+    }
+
+    public void CopyFrom(OverlayWindow source, int opacityPercent)
+    {
+        if (!_visible || _bitmap == null || source.Pixels == IntPtr.Zero || source.Bounds.Size != _bounds.Size) return;
+        Native.CopyMemory(_bits, source.Pixels, (nint)_bounds.Width * _bounds.Height * 4);
+        Push(opacityPercent);
+    }
+
+    void Push(int opacityPercent)
+    {
         var pos = new Native.POINT { X = _bounds.X, Y = _bounds.Y };
         var size = new Native.SIZE { W = _bounds.Width, H = _bounds.Height };
         var src = new Native.POINT();
@@ -129,6 +156,7 @@ sealed class OverlayWindow : NativeWindow, IDisposable
             Native.DeleteObject(_dib);
             Native.DeleteDC(_memDc);
             _memDc = IntPtr.Zero;
+            _bits = IntPtr.Zero;
         }
     }
 

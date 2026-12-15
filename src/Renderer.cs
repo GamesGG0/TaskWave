@@ -23,6 +23,12 @@ static class Renderer
     }
 
     static float _brightness = 1, _flash;
+    static PointF[] _points = [];
+    static float[] _columns = [];
+
+    static Span<PointF> Points(int count) => (_points.Length >= count ? _points : _points = new PointF[count]).AsSpan(0, count);
+
+    static Span<float> Columns(int count) => (_columns.Length >= count ? _columns : _columns = new float[count]).AsSpan(0, count);
 
     static Color Shade(Color c) => _brightness == 1 ? c : _brightness < 1
         ? Color.FromArgb(c.A, (int)(c.R * _brightness), (int)(c.G * _brightness), (int)(c.B * _brightness))
@@ -43,20 +49,20 @@ static class Renderer
     static void Tape(Graphics g, Size size, Settings s, WaveHistory history, double end, Brush brush, float thick, float punch)
     {
         int width = size.Width;
-        var min = new float[width];
-        var max = new float[width];
+        var columns = Columns(width * 3);
+        Span<float> min = columns[..width], max = columns.Slice(width, width);
         double seconds = Math.Clamp(s.HistorySeconds, 2, WaveHistory.MaxSeconds);
         lock (history)
             history.Columns(end, seconds * WaveHistory.BlocksPerSecond / width, min, max);
 
         float gain = MathF.Pow(10, s.SensitivityDb / 20f);
         float mid = size.Height / 2f, amp = size.Height / 2f - 1;
-        var points = new PointF[width * 2];
         if (s.Colors == ColorMode.PorNivel)
         {
-            LevelColumns(g, size, s, min, max, gain, (int)Math.Ceiling(0.012 * width / seconds), thick, punch);
+            LevelColumns(g, size, s, min, max, columns[(2 * width)..], gain, (int)Math.Ceiling(0.012 * width / seconds), thick, punch);
             return;
         }
+        var points = Points(width * 2);
         for (int x = 0; x < width; x++)
         {
             float hi = Math.Clamp(max[x] * gain, -1, 1);
@@ -68,12 +74,13 @@ static class Renderer
         g.FillPolygon(brush, points, FillMode.Winding);
     }
 
-    static void LevelColumns(Graphics g, Size size, Settings s, float[] min, float[] max, float gain, int radius, float thick, float punch)
+    static void LevelColumns(Graphics g, Size size, Settings s, ReadOnlySpan<float> min, ReadOnlySpan<float> max, Span<float> peak,
+        float gain, int radius, float thick, float punch)
     {
         int grow = (int)MathF.Round(1.2f * thick);
         int width = min.Length;
 
-        var peak = new float[width];
+        peak.Clear();
         for (int x = 0; x < width; x++)
             for (int i = Math.Max(0, x - radius); i <= Math.Min(width - 1, x + radius); i++)
                 peak[x] = MathF.Max(peak[x], MathF.Max(max[i], -min[i]));
@@ -170,7 +177,7 @@ static class Renderer
 
         float half = 0.8f + 2.4f * thick;
         int width = size.Width;
-        var points = new PointF[width * 2];
+        var points = Points(width * 2);
         float At(double pos)
         {
             int i = (int)pos;

@@ -30,15 +30,16 @@ sealed class Pulse
 
     public void Reseed() => _average = _recent;
 
-    public static float Sense(int value) => MathF.Pow(2, (Math.Clamp(value, 0, 100) - 50) / 25f);
+    public static float Sense(int value) => MathF.Pow(Math.Clamp(value, 0, 300) / 100f, 2);
 
     public void Layers(SpectrumAnalyzer spectrum, float gainDb, float dt, float drums, float hats, float bars)
     {
-        DrumKick = _drumKick.Detect(spectrum, gainDb, dt, _time, drums);
-        DrumSnare = Tonal(spectrum) ? 0 : _drumSnare.Detect(spectrum, gainDb, dt, _time, drums);
-        HatHit = _hatHit.Detect(spectrum, gainDb, dt, _time, hats);
-        BarSnare = Tonal(spectrum) ? 0 : _barSnare.Detect(spectrum, gainDb, dt, _time, bars);
-        BarHat = _barHat.Detect(spectrum, gainDb, dt, _time, bars);
+        bool tonal = Tonal(spectrum);
+        DrumKick = drums > 0 ? _drumKick.Detect(spectrum, gainDb, dt, _time, drums) : 0;
+        DrumSnare = drums > 0 && !tonal ? _drumSnare.Detect(spectrum, gainDb, dt, _time, drums) : 0;
+        HatHit = hats > 0 ? _hatHit.Detect(spectrum, gainDb, dt, _time, hats) : 0;
+        BarSnare = bars > 0 && !tonal ? _barSnare.Detect(spectrum, gainDb, dt, _time, bars) : 0;
+        BarHat = bars > 0 ? _barHat.Detect(spectrum, gainDb, dt, _time, bars) : 0;
     }
 
     static bool Tonal(SpectrumAnalyzer spectrum)

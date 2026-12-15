@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
 
@@ -49,7 +50,7 @@ sealed class Settings
     public int GlowSpill { get; set; } = 40;
     public int Punch { get; set; }
     public int Brightness { get; set; } = 100;
-    public int GlowSensitivity { get; set; } = 50;
+    public int GlowSensitivity { get; set; } = 100;
     public int BassFlash { get; set; }
     public MusicStyle MusicStyle { get; set; }
     public int CustomLow { get; set; } = 100;
@@ -69,12 +70,12 @@ sealed class Settings
     public int HatTiles { get; set; } = 100;
     public int StaticTiles { get; set; } = 100;
     public int BarStrength { get; set; } = 100;
-    public int DrumSensitivity { get; set; } = 50;
-    public int BassSensitivity { get; set; } = 50;
-    public int PianoSensitivity { get; set; } = 50;
-    public int HatSensitivity { get; set; } = 50;
-    public int StaticSensitivity { get; set; } = 50;
-    public int BarSensitivity { get; set; } = 50;
+    public int DrumSensitivity { get; set; } = 100;
+    public int BassSensitivity { get; set; } = 100;
+    public int PianoSensitivity { get; set; } = 100;
+    public int HatSensitivity { get; set; } = 100;
+    public int StaticSensitivity { get; set; } = 100;
+    public int BarSensitivity { get; set; } = 100;
     public BackgroundColorMode BackgroundColors { get; set; }
     public Harmony BackgroundHarmony { get; set; } = Harmony.Analogous;
     public string BackgroundBaseColor { get; set; } = "#FF3B6B";
@@ -107,18 +108,33 @@ sealed class Settings
                 File.Move(OldFilePath, FilePath);
                 Directory.Delete(Path.GetDirectoryName(OldFilePath)!);
             }
-            if (Exists) return Migrate(JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json));
+            if (Exists)
+            {
+                string text = File.ReadAllText(FilePath);
+                return Migrate(JsonSerializer.Deserialize<Settings>(text, Json), JsonNode.Parse(text) as JsonObject);
+            }
         }
         catch (Exception e) when (e is IOException or JsonException) { }
-        return Migrate(null);
+        return Migrate(null, null);
     }
 
-    const int CurrentVersion = 2;
+    const int CurrentVersion = 3;
 
-    static Settings Migrate(Settings? s)
+    static Settings Migrate(Settings? s, JsonObject? saved)
     {
         if (s == null) return new() { Version = CurrentVersion };
         if (s.Version < 2 && s.Layer == LayerMode.Encima) s.Opacity = Math.Max(10, s.Opacity / 2);
+        if (s.Version < 3 && saved != null)
+        {
+            int Rescale(string name, int v) => saved.ContainsKey(name) ? (int)MathF.Round(100 * MathF.Pow(2, (Math.Clamp(v, 0, 100) - 50) / 50f)) : v;
+            s.GlowSensitivity = Rescale(nameof(GlowSensitivity), s.GlowSensitivity);
+            s.DrumSensitivity = Rescale(nameof(DrumSensitivity), s.DrumSensitivity);
+            s.BassSensitivity = Rescale(nameof(BassSensitivity), s.BassSensitivity);
+            s.PianoSensitivity = Rescale(nameof(PianoSensitivity), s.PianoSensitivity);
+            s.HatSensitivity = Rescale(nameof(HatSensitivity), s.HatSensitivity);
+            s.StaticSensitivity = Rescale(nameof(StaticSensitivity), s.StaticSensitivity);
+            s.BarSensitivity = Rescale(nameof(BarSensitivity), s.BarSensitivity);
+        }
         s.Version = CurrentVersion;
         return s;
     }

@@ -26,7 +26,7 @@ sealed class SettingsForm : Form
         ("White", ColorMode.Solido, "#FFFFFF", "#FFFFFF", "#FFFFFF"),
     ];
 
-    public SettingsForm(Settings settings, Action changed)
+    public SettingsForm(Settings settings, Action changed, AudioCapture? audio = null)
     {
         _s = settings;
         _changed = changed;
@@ -78,7 +78,7 @@ sealed class SettingsForm : Form
         Slider("Punch", 0, 100, s => s.Punch, v => _s.Punch = v, v => v == 0 ? "Off" : $"{v}%");
         Slider("Glow", 0, 100, s => s.Glow, v => _s.Glow = v, v => v == 0 ? "Off" : $"{v}%");
         bool Glowing() => _s.Glow > 0 || (_s.Background && _s.BackgroundGlow);
-        When(Glowing, Slider("Glow sensitivity", 0, 100, s => s.GlowSensitivity, v => _s.GlowSensitivity = v, v => $"{v}%"));
+        When(Glowing, Slider("Glow sensitivity", 0, 300, s => s.GlowSensitivity, v => _s.GlowSensitivity = v, v => $"{v}%"));
         When(Glowing, Slider("Glow spill", 0, 200, s => s.GlowSpill, v => _s.GlowSpill = v, v => v == 0 ? "Off" : $"{v} px"));
 
         Header("Sound");
@@ -91,6 +91,19 @@ sealed class SettingsForm : Form
         When(CustomStyle, Slider("Highs", 0, 200, s => s.CustomHigh, v => _s.CustomHigh = v, v => $"{v}%"));
         Slider("Bass flash", -300, 300, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : v < 0 ? $"{v}% dark" : $"{v}%");
         Slider("Visual delay", 0, Visualizer.MaxDelayMs, s => s.DelayMs, v => _s.DelayMs = v, v => v == 0 ? "Off" : $"{v} ms");
+        if (audio != null)
+        {
+            var detect = new Button { Text = "Detect delay…", AutoSize = true };
+            detect.Click += (_, _) =>
+            {
+                using var test = new DelayTest(audio, _s.Fps >= 60 ? 60 : 30);
+                if (test.ShowDialog(this) != DialogResult.OK) return;
+                _s.DelayMs = test.DelayMs;
+                Apply();
+            };
+            _tips.SetToolTip(detect, "Plays a short click track. Tap along with what you hear to measure how late your headphones or speakers play sound");
+            Row("", detect);
+        }
 
         Column();
         Header("Background");
@@ -117,18 +130,18 @@ sealed class SettingsForm : Form
         bool Tiled() => _s.Background && _s.BackgroundTiles;
         bool Barred() => _s.Background && _s.BackgroundBars;
         string Strength(int v) => v == 0 ? "Off" : $"{v}%";
-        When(Tiled, Slider("Drum intensity", 0, 200, s => s.DrumTiles, v => _s.DrumTiles = v, Strength));
-        When(Tiled, Slider("Drum sensitivity", 0, 100, s => s.DrumSensitivity, v => _s.DrumSensitivity = v, v => $"{v}%"));
-        When(Tiled, Slider("Bass intensity", 0, 200, s => s.BassTiles, v => _s.BassTiles = v, Strength));
-        When(Tiled, Slider("Bass sensitivity", 0, 100, s => s.BassSensitivity, v => _s.BassSensitivity = v, v => $"{v}%"));
-        When(Tiled, Slider("Piano intensity", 0, 200, s => s.PianoTiles, v => _s.PianoTiles = v, Strength));
-        When(Tiled, Slider("Piano sensitivity", 0, 100, s => s.PianoSensitivity, v => _s.PianoSensitivity = v, v => $"{v}%"));
-        When(Tiled, Slider("Hi-hat intensity", 0, 200, s => s.HatTiles, v => _s.HatTiles = v, Strength));
-        When(Tiled, Slider("Hi-hat sensitivity", 0, 100, s => s.HatSensitivity, v => _s.HatSensitivity = v, v => $"{v}%"));
-        When(Tiled, Slider("Static intensity", 0, 200, s => s.StaticTiles, v => _s.StaticTiles = v, Strength));
-        When(Tiled, Slider("Static sensitivity", 0, 100, s => s.StaticSensitivity, v => _s.StaticSensitivity = v, v => $"{v}%"));
-        When(Barred, Slider("Running bar intensity", 0, 200, s => s.BarStrength, v => _s.BarStrength = v, Strength));
-        When(Barred, Slider("Running bar sensitivity", 0, 100, s => s.BarSensitivity, v => _s.BarSensitivity = v, v => $"{v}%"));
+        When(Tiled, Slider("Drum intensity", 0, 300, s => s.DrumTiles, v => _s.DrumTiles = v, Strength));
+        When(Tiled, Slider("Drum sensitivity", 0, 300, s => s.DrumSensitivity, v => _s.DrumSensitivity = v, Strength));
+        When(Tiled, Slider("Bass intensity", 0, 300, s => s.BassTiles, v => _s.BassTiles = v, Strength));
+        When(Tiled, Slider("Bass sensitivity", 0, 300, s => s.BassSensitivity, v => _s.BassSensitivity = v, Strength));
+        When(Tiled, Slider("Piano intensity", 0, 300, s => s.PianoTiles, v => _s.PianoTiles = v, Strength));
+        When(Tiled, Slider("Piano sensitivity", 0, 300, s => s.PianoSensitivity, v => _s.PianoSensitivity = v, Strength));
+        When(Tiled, Slider("Hi-hat intensity", 0, 300, s => s.HatTiles, v => _s.HatTiles = v, Strength));
+        When(Tiled, Slider("Hi-hat sensitivity", 0, 300, s => s.HatSensitivity, v => _s.HatSensitivity = v, Strength));
+        When(Tiled, Slider("Static intensity", 0, 300, s => s.StaticTiles, v => _s.StaticTiles = v, Strength));
+        When(Tiled, Slider("Static sensitivity", 0, 300, s => s.StaticSensitivity, v => _s.StaticSensitivity = v, Strength));
+        When(Barred, Slider("Running bar intensity", 0, 300, s => s.BarStrength, v => _s.BarStrength = v, Strength));
+        When(Barred, Slider("Running bar sensitivity", 0, 300, s => s.BarSensitivity, v => _s.BarSensitivity = v, Strength));
         When(() => _s.Background,
             Slider("Background brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
         When(() => _s.Background,
