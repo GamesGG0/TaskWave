@@ -69,6 +69,10 @@ turns it off.
 | Acoustic / classical | Lower | Higher | A bit lower |
 | Custom | **Lows** slider | **Mids** slider | **Highs** slider (each 0 to 200%, 100% is normal) |
 
+**Advanced mode** (last option of the settings window) shows the fine-tuning options: brightness, punch, glow,
+music style, bass flash, visual delay, and everything about the animated background except its on/off switch.
+It is off by default. Turning it off only hides the options; their values keep applying.
+
 Settings are saved to `%APPDATA%\Kiisum!\TaskWave\settings.json`.
 
 ## Styles

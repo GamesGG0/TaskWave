@@ -42,6 +42,7 @@ sealed class Settings
     public int MirrorPosition { get; set; } = 100;
     public TrayIconStyle TrayIcon { get; set; } = TrayIconStyle.Color;
     public bool Priority { get; set; }
+    public bool Advanced { get; set; }
     public bool AllMonitors { get; set; } = true;
     public int Fps { get; set; } = 60;
     public int Version { get; set; }

@@ -41,6 +41,7 @@ sealed class SettingsForm : Form
 
         bool Style(params VisualStyle[] styles) => styles.Contains(_s.Style);
         bool ByLevel() => _s.Colors == ColorMode.PorNivel;
+        bool Advanced() => _s.Advanced;
 
         Column();
         Header("Visualizer");
@@ -74,23 +75,23 @@ sealed class SettingsForm : Form
 
         Slider("Height", 8, 300, s => s.Height, v => _s.Height = v, v => $"{v} px");
         Slider("Opacity", 10, 100, s => s.Opacity, v => _s.Opacity = v, v => $"{v}%");
-        Slider("Brightness", 25, 200, s => s.Brightness, v => _s.Brightness = v, v => $"{v}%");
-        Slider("Punch", 0, 100, s => s.Punch, v => _s.Punch = v, v => v == 0 ? "Off" : $"{v}%");
-        Slider("Glow", 0, 100, s => s.Glow, v => _s.Glow = v, v => v == 0 ? "Off" : $"{v}%");
-        bool Glowing() => _s.Glow > 0 || (_s.Background && _s.BackgroundGlow);
+        When(Advanced, Slider("Brightness", 25, 200, s => s.Brightness, v => _s.Brightness = v, v => $"{v}%"));
+        When(Advanced, Slider("Punch", 0, 100, s => s.Punch, v => _s.Punch = v, v => v == 0 ? "Off" : $"{v}%"));
+        When(Advanced, Slider("Glow", 0, 100, s => s.Glow, v => _s.Glow = v, v => v == 0 ? "Off" : $"{v}%"));
+        bool Glowing() => _s.Advanced && (_s.Glow > 0 || (_s.Background && _s.BackgroundGlow));
         When(Glowing, Slider("Glow sensitivity", 0, 300, s => s.GlowSensitivity, v => _s.GlowSensitivity = v, v => $"{v}%"));
         When(Glowing, Slider("Glow spill", 0, 200, s => s.GlowSpill, v => _s.GlowSpill = v, v => v == 0 ? "Off" : $"{v} px"));
 
         Header("Sound");
         Slider("Sensitivity", -20, 40, s => s.SensitivityDb, v => _s.SensitivityDb = v, v => $"{v:+0;-0;0} dB");
-        Choice("Music style", ["Balanced", "EDM", "Pop", "Rock", "Hip-hop", "Acoustic / classical", "Custom"],
-            () => (int)_s.MusicStyle, v => { _s.MusicStyle = (MusicStyle)v; Emphasis.ApplyPreset(_s); });
-        bool CustomStyle() => _s.MusicStyle == MusicStyle.Custom;
+        When(Advanced, Choice("Music style", ["Balanced", "EDM", "Pop", "Rock", "Hip-hop", "Acoustic / classical", "Custom"],
+            () => (int)_s.MusicStyle, v => { _s.MusicStyle = (MusicStyle)v; Emphasis.ApplyPreset(_s); }));
+        bool CustomStyle() => _s.Advanced && _s.MusicStyle == MusicStyle.Custom;
         When(CustomStyle, Slider("Lows", 0, 200, s => s.CustomLow, v => _s.CustomLow = v, v => $"{v}%"));
         When(CustomStyle, Slider("Mids", 0, 200, s => s.CustomMid, v => _s.CustomMid = v, v => $"{v}%"));
         When(CustomStyle, Slider("Highs", 0, 200, s => s.CustomHigh, v => _s.CustomHigh = v, v => $"{v}%"));
-        Slider("Bass flash", -300, 300, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : v < 0 ? $"{v}% dark" : $"{v}%");
-        Slider("Visual delay", 0, Visualizer.MaxDelayMs, s => s.DelayMs, v => _s.DelayMs = v, v => v == 0 ? "Off" : $"{v} ms");
+        When(Advanced, Slider("Bass flash", -300, 300, s => s.BassFlash, v => _s.BassFlash = v, v => v == 0 ? "Off" : v < 0 ? $"{v}% dark" : $"{v}%"));
+        When(Advanced, Slider("Visual delay", 0, Visualizer.MaxDelayMs, s => s.DelayMs, v => _s.DelayMs = v, v => v == 0 ? "Off" : $"{v} ms"));
         if (audio != null)
         {
             var detect = new Button { Text = "Detect delay…", AutoSize = true };
@@ -102,18 +103,18 @@ sealed class SettingsForm : Form
                 Apply();
             };
             _tips.SetToolTip(detect, "Plays a short click track. Tap along with what you hear to measure how late your headphones or speakers play sound");
-            Row("", detect);
+            When(Advanced, Row("", detect));
         }
 
         Column();
         Header("Background");
         Check("Animated background", () => _s.Background, v => _s.Background = v);
-        When(() => _s.Background, EffectRow());
-        When(() => _s.Background, Choice("Background colors", ["Match visualizer", "Custom", "Same as visualizer"],
+        When(() => _s.Advanced && _s.Background, EffectRow());
+        When(() => _s.Advanced && _s.Background, Choice("Background colors", ["Match visualizer", "Custom", "Same as visualizer"],
             () => _s.BackgroundColors switch { BackgroundColorMode.Custom => 1, BackgroundColorMode.Visualizer => 2, _ => 0 },
             v => _s.BackgroundColors = v switch { 1 => BackgroundColorMode.Custom, 2 => BackgroundColorMode.Visualizer, _ => BackgroundColorMode.Colorful }));
-        bool Harmonized() => _s.Background && _s.BackgroundColors == BackgroundColorMode.Colorful;
-        bool Paletted() => _s.Background && _s.BackgroundColors != BackgroundColorMode.Visualizer;
+        bool Harmonized() => _s.Advanced && _s.Background && _s.BackgroundColors == BackgroundColorMode.Colorful;
+        bool Paletted() => _s.Advanced && _s.Background && _s.BackgroundColors != BackgroundColorMode.Visualizer;
         When(Harmonized, Choice("Harmony", ["Monochromatic", "Analogous", "Complementary", "Split complementary", "Triadic", "Rectangle", "Square"],
             () => (int)_s.BackgroundHarmony, v => _s.BackgroundHarmony = (Harmony)v));
         var baseColor = Row("Base color", Swatch(() => _s.BackgroundBaseColor, v => _s.BackgroundBaseColor = v));
@@ -125,10 +126,10 @@ sealed class SettingsForm : Form
         When(Paletted, mood);
         When(Paletted,
             Slider("Color rotation", 0, 100, s => s.BackgroundRotation, v => _s.BackgroundRotation = v, v => v == 0 ? "Off" : $"{v}%"));
-        When(() => _s.Background && _s.BackgroundTiles,
+        When(() => _s.Advanced && _s.Background && _s.BackgroundTiles,
             Slider("Tile size", 4, 48, s => s.TileSize, v => _s.TileSize = v, v => $"{v} px"));
-        bool Tiled() => _s.Background && _s.BackgroundTiles;
-        bool Barred() => _s.Background && _s.BackgroundBars;
+        bool Tiled() => _s.Advanced && _s.Background && _s.BackgroundTiles;
+        bool Barred() => _s.Advanced && _s.Background && _s.BackgroundBars;
         string Strength(int v) => v == 0 ? "Off" : $"{v}%";
         When(Tiled, Slider("Drum intensity", 0, 300, s => s.DrumTiles, v => _s.DrumTiles = v, Strength));
         When(Tiled, Slider("Drum sensitivity", 0, 300, s => s.DrumSensitivity, v => _s.DrumSensitivity = v, Strength));
@@ -142,9 +143,9 @@ sealed class SettingsForm : Form
         When(Tiled, Slider("Static sensitivity", 0, 300, s => s.StaticSensitivity, v => _s.StaticSensitivity = v, Strength));
         When(Barred, Slider("Running bar intensity", 0, 300, s => s.BarStrength, v => _s.BarStrength = v, Strength));
         When(Barred, Slider("Running bar sensitivity", 0, 300, s => s.BarSensitivity, v => _s.BarSensitivity = v, Strength));
-        When(() => _s.Background,
+        When(() => _s.Advanced && _s.Background,
             Slider("Background brightness", 25, 200, s => s.BackgroundBrightness, v => _s.BackgroundBrightness = v, v => $"{v}%"));
-        When(() => _s.Background,
+        When(() => _s.Advanced && _s.Background,
             Slider("Background opacity", 0, 100, s => s.BackgroundOpacity, v => _s.BackgroundOpacity = v, v => $"{v}%"));
 
         Header("App");
@@ -154,6 +155,7 @@ sealed class SettingsForm : Form
         Check("Priority mode (never pause or hide)", () => _s.Priority, v => _s.Priority = v);
         Check("Show on all monitors", () => _s.AllMonitors, v => _s.AllMonitors = v);
         Check("Start with Windows", () => Settings.StartWithWindows, v => Settings.StartWithWindows = v);
+        Check("Advanced mode (show every fine-tuning option)", () => _s.Advanced, v => _s.Advanced = v);
 
         var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         scroller.Controls.Add(_layout);
