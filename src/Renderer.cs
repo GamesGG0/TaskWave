@@ -71,7 +71,22 @@ static class Renderer
             points[x] = new PointF(x + 0.5f, mid - hi * amp - half);
             points[width * 2 - 1 - x] = new PointF(x + 0.5f, mid - lo * amp + half);
         }
-        g.FillPolygon(brush, points, FillMode.Winding);
+        FillBand(g, brush, points);
+    }
+
+    const int BandChunk = 64;
+    static PointF[] _chunk = new PointF[(BandChunk + 1) * 2];
+
+    static void FillBand(Graphics g, Brush brush, ReadOnlySpan<PointF> points)
+    {
+        int n = points.Length / 2;
+        for (int from = 0; from < n - 1; from += BandChunk)
+        {
+            int to = Math.Min(from + BandChunk, n - 1), count = to - from + 1;
+            points.Slice(from, count).CopyTo(_chunk);
+            points.Slice(2 * n - 1 - to, count).CopyTo(_chunk.AsSpan(count));
+            g.FillPolygon(brush, _chunk.AsSpan(0, count * 2), FillMode.Winding);
+        }
     }
 
     static void LevelColumns(Graphics g, Size size, Settings s, ReadOnlySpan<float> min, ReadOnlySpan<float> max, Span<float> peak,
@@ -199,7 +214,7 @@ static class Renderer
             points[x] = new PointF(x + 0.5f, Y(max) - half);
             points[width * 2 - 1 - x] = new PointF(x + 0.5f, Y(min) + half);
         }
-        g.FillPolygon(brush, points, FillMode.Winding);
+        FillBand(g, brush, points);
     }
 
     internal static float FrequencyAt(float x, Settings s)
@@ -214,16 +229,21 @@ static class Renderer
     static float LevelAt(float[] levels, int i, int count, Settings s) =>
         s.Mirror ? levels[(int)(FrequencyAt((float)i / (count - 1), s) * (levels.Length - 1))] : levels[i];
 
+    static RectangleF[] _bars = [];
+
     static void Bars(Graphics g, Size size, Settings s, float[] levels, Brush brush, float punch)
     {
         float step = (float)size.Width / levels.Length;
         float width = Math.Max(1, step - s.Gap * (1 - 0.75f * punch));
         g.SmoothingMode = SmoothingMode.None;
+        if (_bars.Length < levels.Length) _bars = new RectangleF[levels.Length];
+        int count = 0;
         for (int i = 0; i < levels.Length; i++)
         {
             float h = LevelAt(levels, i, levels.Length, s) * size.Height;
-            if (h >= 1) g.FillRectangle(brush, i * step + (step - width) / 2, size.Height - h, width, h);
+            if (h >= 1) _bars[count++] = new RectangleF(i * step + (step - width) / 2, size.Height - h, width, h);
         }
+        if (count > 0) g.FillRectangles(brush, _bars.AsSpan(0, count));
     }
 
     static void Mountain(Graphics g, Size size, Settings s, float[] levels, Brush brush, float thick)

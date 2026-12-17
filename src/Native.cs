@@ -14,6 +14,7 @@ static class Native
 
     public static readonly IntPtr HWND_TOPMOST = -1, HWND_MESSAGE = -3;
     public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+    public const uint GW_HWNDPREV = 3;
 
     [StructLayout(LayoutKind.Sequential)] public struct RECT
     {
@@ -32,7 +33,12 @@ static class Native
         public int Compression, SizeImage, XPels, YPels, ClrUsed, ClrImportant;
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string? title);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? title);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -105,12 +111,18 @@ static class Native
         process.PriorityClass = priority ? System.Diagnostics.ProcessPriorityClass.AboveNormal : System.Diagnostics.ProcessPriorityClass.Normal;
     }
 
-    public static bool IsFullscreenOn(Screen screen)
+    public static Rectangle MonitorBounds(IntPtr hwnd)
+    {
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        return GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info) ? info.Monitor.ToRectangle() : Screen.FromHandle(hwnd).Bounds;
+    }
+
+    public static bool IsFullscreenOn(Rectangle screen)
     {
         var fg = GetForegroundWindow();
         if (fg == IntPtr.Zero || !GetWindowRect(fg, out var r)) return false;
         if (ClassName(fg) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "XamlExplorerHostIslandWindow")
             return false;
-        return r.ToRectangle().Contains(screen.Bounds);
+        return r.ToRectangle().Contains(screen);
     }
 }

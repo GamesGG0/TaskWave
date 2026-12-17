@@ -490,6 +490,11 @@ sealed class Background : IDisposable
             _haloPixels[k] = a == 0 ? 0 : (a << 24) | (r << 16) | (g << 8) | b;
         }
         int hw = _columns * _tile, hh = _rows * _tile;
+        if (hw == w && hh == h)
+        {
+            Pixel.Upscale(_haloPixels, _columns, _rows, _frame.AsSpan(top * w, w * h), w, h, Pixel.Mode.Screen);
+            return;
+        }
         if (_halo.Length < hw * hh) _halo = new int[hw * hh];
         Pixel.Upscale(_haloPixels, _columns, _rows, _halo, hw, hh);
         for (int y = 0; y < h; y++) Pixel.Screen(_frame.AsSpan((top + y) * w, w), _halo.AsSpan((hh - h + y) * hw, w));
