@@ -82,7 +82,7 @@ sealed class OverlayWindow : NativeWindow, IDisposable
         if (show)
         {
             bool top = Part != OverlayPart.Back && s.Layer == LayerMode.Encima;
-            var after = top ? Native.HWND_TOPMOST : Part == OverlayPart.Back && s.Layer != LayerMode.Encima && Above != IntPtr.Zero ? Above : Taskbar;
+            var after = top ? Native.HWND_TOPMOST : Part == OverlayPart.Back && Above != IntPtr.Zero ? Above : Taskbar;
             Native.SetWindowPos(Handle, after, 0, 0, 0, 0,
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }

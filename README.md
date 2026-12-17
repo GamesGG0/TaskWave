@@ -181,8 +181,10 @@ see a color tint. A transparent taskbar is needed, for example with
 [TranslucentTB](https://github.com/TranslucentTB/TranslucentTB) (free, Microsoft Store) in
 **Clear** mode.
 
-Without installing anything: **Position → On top**. The visualizer is drawn over the taskbar and clicks
-still go through. The animated background always stays behind the taskbar.
+Without installing anything: **Position → On top**. The visualizer and the animated background are drawn
+over the taskbar and clicks still go through. Lower **Background opacity** to keep the taskbar icons
+brighter under the background. While the background is on behind the taskbar and TranslucentTB isn't
+running, the settings window shows a reminder under **Animated background** with a link to each fix.
 
 If the height is larger than the taskbar, the overflow is drawn over your windows (without
 blocking clicks).

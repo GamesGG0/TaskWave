@@ -10,7 +10,7 @@ sealed class SettingsForm : Form
     };
     TableLayoutPanel _table = new();
     readonly List<Action> _reload = [];
-    bool _loading;
+    bool _loading, _clearTaskbar = TranslucentTbRunning();
     readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 600 };
     readonly ToolTip _tips = new();
 
@@ -109,6 +109,7 @@ sealed class SettingsForm : Form
         Column();
         Header("Background");
         Check("Animated background", () => _s.Background, v => _s.Background = v);
+        When(() => _s.Background && _s.Layer == LayerMode.Detras && !_clearTaskbar, CoveredHint());
         When(() => _s.Advanced && _s.Background, EffectRow());
         When(() => _s.Advanced && _s.Background, Choice("Background colors", ["Match visualizer", "Custom", "Same as visualizer"],
             () => _s.BackgroundColors switch { BackgroundColorMode.Custom => 1, BackgroundColorMode.Visualizer => 2, _ => 0 },
@@ -163,6 +164,13 @@ sealed class SettingsForm : Form
         _layout.SizeChanged += (_, _) => Fit();
         Reload();
         Fit();
+        Activated += (_, _) =>
+        {
+            bool clear = TranslucentTbRunning();
+            if (clear == _clearTaskbar) return;
+            _clearTaskbar = clear;
+            UpdateVisibility();
+        };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _s.Save(); };
         FormClosed += (_, _) => { _saveTimer.Dispose(); _tips.Dispose(); _s.Save(); };
     }
@@ -295,6 +303,36 @@ sealed class SettingsForm : Form
         _table.Controls.Add(box, 0, _table.RowCount++);
         _table.SetColumnSpan(box, 3);
         return box;
+    }
+
+    static bool TranslucentTbRunning()
+    {
+        var found = System.Diagnostics.Process.GetProcessesByName("TranslucentTB");
+        foreach (var process in found) process.Dispose();
+        return found.Length > 0;
+    }
+
+    LinkLabel CoveredHint()
+    {
+        const string onTop = "switch Position to On top", clear = "TranslucentTB";
+        const string text = "Can't see it? The Windows taskbar hides what is behind it: " + onTop + ", or make the taskbar clear with " + clear + ".";
+        var hint = new LinkLabel { Text = text, AutoSize = true, MaximumSize = new Size(300, 0), Margin = new Padding(3, 0, 3, 6) };
+        hint.Links.Clear();
+        hint.Links.Add(text.IndexOf(onTop), onTop.Length, LayerMode.Encima);
+        hint.Links.Add(text.IndexOf(clear), clear.Length, "https://github.com/TranslucentTB/TranslucentTB");
+        hint.LinkClicked += (_, e) =>
+        {
+            if (e.Link?.LinkData is LayerMode layer)
+            {
+                _s.Layer = layer;
+                Apply();
+            }
+            else if (e.Link?.LinkData is string url)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        };
+        _table.Controls.Add(hint, 0, _table.RowCount++);
+        _table.SetColumnSpan(hint, 3);
+        return hint;
     }
 
     Control[] EffectRow()
